@@ -7,6 +7,7 @@
 import type { AgentId } from "./agents";
 
 export const BUSINESS = {
+  owner: "Harry",
   name: "Career Platform",
   stage: "Pre-launch",
   oneLiner: "AI-powered career development for 18–24-year-olds in the UK.",

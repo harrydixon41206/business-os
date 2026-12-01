@@ -54,7 +54,7 @@ export function SignupsChart({ data }: { data: Point[] }) {
               />
               {active === i && (
                 <div
-                  className="pointer-events-none absolute z-10 -translate-y-2 whitespace-nowrap rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs shadow-sm"
+                  className="pointer-events-none absolute z-10 -translate-y-2 whitespace-nowrap rounded-xl bg-surface-raised px-3 py-2 text-xs shadow-md"
                   style={{ bottom: `${(d.value / max) * 100}%` }}
                 >
                   <p className="text-subtle-foreground">w/c {d.week}</p>

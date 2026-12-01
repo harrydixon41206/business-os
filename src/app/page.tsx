@@ -1,95 +1,119 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { AgentMark } from "@/components/agent-mark";
+import { ArrowRight } from "lucide-react";
+import { AgentMark, AgentShape } from "@/components/agent-mark";
 import { PriorityList } from "@/components/priority-list";
-import { Badge, Card, CardHeader, PageHeader, Progress, SampleDataNotice } from "@/components/ui";
-import { getAgent } from "@/lib/agents";
+import { Card, CardHeader, Progress, SampleDataNotice } from "@/components/ui";
+import { AGENTS, agentTint } from "@/lib/agents";
 import { ACTIVITY, BUSINESS, OBJECTIVES, PRIORITIES, TASKS } from "@/lib/sample-data";
 
+/** Decorative composition of the five shapes, Pixel-wallpaper style. */
+function HeroShapes() {
+  const placements = [
+    { agent: "athena", className: "left-[8%] top-[6%] size-28", delay: "0s" },
+    { agent: "apollo", className: "left-[52%] top-0 size-20", delay: "-2s" },
+    { agent: "hermes", className: "left-[38%] top-[44%] size-32", delay: "-4s" },
+    { agent: "hephaestus", className: "left-[0%] top-[58%] size-16", delay: "-6s" },
+    { agent: "ares", className: "left-[74%] top-[38%] size-14", delay: "-3s" },
+  ] as const;
+
+  return (
+    <div aria-hidden className="relative hidden h-56 w-72 shrink-0 lg:block">
+      {placements.map((p) => (
+        <AgentShape
+          key={p.agent}
+          agent={p.agent}
+          className={`animate-drift absolute ${p.className}`}
+          style={{ animationDelay: p.delay }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function DashboardPage() {
-  const openTasks = TASKS.filter((t) => t.status !== "done");
+  const openTasks = TASKS.filter((t) => t.status !== "done").length;
+  const latestByAgent = Object.fromEntries(
+    AGENTS.map((a) => [a.id, ACTIVITY.find((x) => x.agent === a.id)]),
+  );
 
   return (
     <>
-      <PageHeader
-        eyebrow={BUSINESS.today}
-        title="Good morning."
-        description={`${BUSINESS.name} · ${BUSINESS.stage}. Working towards ${BUSINESS.target}.`}
-      />
+      {/* Greeting */}
+      <section className="mb-12 flex items-center justify-between gap-8">
+        <div>
+          <p className="text-[15px] text-muted-foreground">{BUSINESS.today}</p>
+          <h1 className="mt-2 text-5xl font-normal tracking-tight md:text-6xl">
+            Good morning, {BUSINESS.owner}.
+          </h1>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <Link
+              href="/projects"
+              className="rounded-full bg-surface px-4 py-2 text-sm transition-colors hover:bg-surface-strong"
+            >
+              {openTasks} open tasks
+            </Link>
+            <Link
+              href="/agent-room"
+              className="rounded-full bg-surface px-4 py-2 text-sm transition-colors hover:bg-surface-strong"
+            >
+              1 consultation awaiting your decision
+            </Link>
+          </div>
+        </div>
+        <HeroShapes />
+      </section>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Priorities */}
-        <Card className="lg:col-span-2">
-          <CardHeader title="Today's priorities" description="Three things that matter most today" />
+      {/* The five advisers */}
+      <section aria-label="Advisers" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {AGENTS.map((a) => {
+          const latest = latestByAgent[a.id];
+          return (
+            <Link
+              key={a.id}
+              href="/agent-room"
+              className="group flex flex-col rounded-[28px] p-5 transition-transform hover:-translate-y-0.5"
+              style={{ backgroundColor: agentTint(a.id) }}
+            >
+              <AgentMark agent={a.id} size="lg" className="transition-transform duration-500 group-hover:rotate-12" />
+              <p className="mt-5 text-base font-semibold">{a.name}</p>
+              <p className="text-[13px] text-muted-foreground">{a.role}</p>
+              {latest && (
+                <p className="mt-4 text-[13px] leading-snug">
+                  {latest.action[0].toUpperCase() + latest.action.slice(1)} {latest.subject}
+                  <span className="block pt-1 text-subtle-foreground">{latest.when}</span>
+                </p>
+              )}
+            </Link>
+          );
+        })}
+      </section>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader title="Today" description="Three priorities" />
           <PriorityList initial={PRIORITIES} />
         </Card>
 
-        {/* Recent agent activity */}
         <Card>
           <CardHeader
-            title="Agent activity"
+            title="Objectives"
             action={
-              <Link href="/agent-room" className="text-[13px] text-muted-foreground hover:text-foreground">
-                Open room
+              <Link href="/projects" aria-label="View projects" className="rounded-full p-2 text-muted-foreground hover:bg-surface-strong hover:text-foreground">
+                <ArrowRight className="size-4" />
               </Link>
             }
           />
-          <ul className="space-y-4 px-5 pb-5">
-            {ACTIVITY.map((a) => (
-              <li key={a.id} className="flex gap-3">
-                <AgentMark agent={a.agent} size="sm" className="mt-0.5" />
-                <div className="text-[13px] leading-snug">
-                  <span className="font-medium">{getAgent(a.agent).name}</span>{" "}
-                  <span className="text-muted-foreground">{a.action}</span> {a.subject}
-                  <p className="mt-0.5 text-subtle-foreground">{a.when}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-
-        {/* Objectives */}
-        <Card className="lg:col-span-2">
-          <CardHeader title="Active objectives" />
-          <ul className="divide-y divide-border">
+          <ul className="space-y-2 px-3 pb-3">
             {OBJECTIVES.map((o) => (
-              <li key={o.id} className="grid gap-3 px-5 py-4 sm:grid-cols-[1fr_180px] sm:items-center">
-                <div>
-                  <p className="text-[15px]">{o.title}</p>
-                  <p className="mt-0.5 text-[13px] text-muted-foreground">
-                    {o.measure} · by {o.due}
-                  </p>
+              <li key={o.id} className="rounded-[20px] bg-surface-raised px-4 py-4">
+                <div className="flex items-baseline justify-between gap-4">
+                  <p className="text-[15px] font-medium">{o.title}</p>
+                  <span className="text-sm tabular-nums text-muted-foreground">{o.progress}%</span>
                 </div>
-                <div className="flex items-center gap-3">
-                  <Progress value={o.progress} />
-                  <span className="w-9 text-right text-[13px] tabular-nums text-muted-foreground">
-                    {o.progress}%
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-
-        {/* Outstanding tasks */}
-        <Card>
-          <CardHeader
-            title="Outstanding tasks"
-            description={`${openTasks.length} open`}
-            action={
-              <Link href="/projects" aria-label="All tasks" className="text-muted-foreground hover:text-foreground">
-                <ArrowUpRight className="size-4" />
-              </Link>
-            }
-          />
-          <ul className="space-y-3 px-5 pb-5">
-            {openTasks.map((t) => (
-              <li key={t.id} className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[13px] leading-snug">{t.title}</p>
-                  <p className="mt-0.5 text-xs text-subtle-foreground">{t.project}</p>
-                </div>
-                <Badge tone={t.status === "in-progress" ? "accent" : "neutral"}>{t.due}</Badge>
+                <p className="mb-3 mt-0.5 text-[13px] text-muted-foreground">
+                  {o.measure} · by {o.due}
+                </p>
+                <Progress value={o.progress} />
               </li>
             ))}
           </ul>

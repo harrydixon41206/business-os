@@ -163,9 +163,11 @@ Later candidates: cover letters, live job matching, application tracking, interv
 | 2026-12-01 | Career Platform v1 features: career discovery, CV tailoring, job ideas |
 | 2026-12-01 | Career Platform: website first, native app later |
 | 2026-12-01 | Agents propose actions; the user approves (proposed; confirm) |
-| 2026-12-01 | Visual direction: warm minimal (paper background, ink text, muted bronze accent); serif headings (Newsreader) with Geist sans body |
+| 2026-12-01 | ~~Visual direction: warm minimal~~. Superseded the same day (below) |
+| 2026-12-01 | **Visual direction: abstract minimal, inspired by Google Pixel / Material You.** White background, left sidebar, soft grey tonal containers with large rounded corners, pill-shaped controls, Figtree typeface. The five agent colours are the only saturated colour, so they stand out |
+| 2026-12-01 | Agent colours (checked for colour-blind separation): Athena blue, Hephaestus orange, Hermes aqua, Apollo yellow, Ares red |
+| 2026-12-01 | Agent shapes (identity never relies on colour alone): Athena clover, Hephaestus rounded square, Hermes coin (circle), Apollo sun, Ares rounded triangle. Two-letter Greek monograms inside (ΑΘ, ΗΦ, ΕΡ, ΑΠ, ΑΡ) |
 | 2026-12-01 | Light and dark themes, following the system setting by default, with a manual toggle |
-| 2026-12-01 | Agent identity: two-letter Greek monogram plus one identity colour each (ΑΘ, ΗΦ, ΕΡ, ΑΠ, ΑΡ). Single letters were rejected because three names start with Α |
 | 2026-12-01 | Next.js 16.4 (Turbopack, Cache Components on), Tailwind 4, next-themes, lucide-react. Simple UI primitives hand-written for now; shadcn/ui components to be added when richer ones are needed |
 | 2026-12-01 | Milestone 1 (UI prototype) built: all six sections with sample data. Typecheck, lint and production build pass |
 

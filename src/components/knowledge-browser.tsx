@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BookText, FlaskConical, Gavel, Search, Users } from "lucide-react";
+import { BookText, Check, FlaskConical, Gavel, Search, Users } from "lucide-react";
 import type { KnowledgeItem, KnowledgeKind } from "@/lib/sample-data";
-import { Badge, Card } from "./ui";
+import { Badge } from "./ui";
 import { cn } from "@/lib/utils";
 
 const KINDS: (KnowledgeKind | "All")[] = ["All", "Document", "Research", "Meeting", "Decision"];
@@ -30,53 +30,64 @@ export function KnowledgeBrowser({ items }: { items: KnowledgeItem[] }) {
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-surface px-3 focus-within:border-border-strong sm:max-w-sm">
-          <Search className="size-4 text-subtle-foreground" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search knowledge"
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground"
-          />
-        </label>
-        <div className="flex flex-wrap gap-1">
-          {KINDS.map((k) => (
+      {/* Search bar and filter chips */}
+      <label className="flex h-14 items-center gap-3 rounded-full bg-surface px-6 focus-within:bg-surface-strong">
+        <Search className="size-5 text-muted-foreground" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search knowledge"
+          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-subtle-foreground"
+        />
+      </label>
+      <div className="mb-8 mt-4 flex flex-wrap gap-2">
+        {KINDS.map((k) => {
+          const active = kind === k;
+          return (
             <button
               key={k}
               onClick={() => setKind(k)}
+              aria-pressed={active}
               className={cn(
-                "rounded-md px-2.5 py-1.5 text-[13px] transition-colors",
-                kind === k ? "bg-surface-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium transition-colors",
+                active ? "bg-foreground text-background" : "border border-border text-muted-foreground hover:bg-surface",
               )}
             >
+              {active && <Check className="size-3.5" strokeWidth={3} />}
               {k}
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
       {filtered.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted-foreground">Nothing matches that search.</p>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => {
             const Icon = ICONS[item.kind];
             return (
-              <Card key={item.id} className="flex flex-col px-5 py-5 transition-colors hover:border-border-strong">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Icon className="size-3.5" strokeWidth={1.75} />
-                  {item.kind}
-                  <span className="ml-auto text-subtle-foreground">{item.updated}</span>
+              <article
+                key={item.id}
+                className="flex flex-col rounded-[28px] bg-surface p-6 transition-colors hover:bg-surface-strong"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex size-10 items-center justify-center rounded-full bg-surface-raised">
+                    <Icon className="size-[18px]" strokeWidth={1.75} />
+                  </span>
+                  <span className="text-[13px] text-muted-foreground">{item.kind}</span>
+                  <span className="ml-auto text-xs text-subtle-foreground">{item.updated}</span>
                 </div>
-                <h2 className="mt-3 font-serif text-lg leading-snug tracking-tight">{item.title}</h2>
+                <h2 className="mt-5 text-lg font-semibold leading-snug">{item.title}</h2>
                 <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">{item.excerpt}</p>
-                <div className="mt-auto flex flex-wrap gap-1.5 pt-4">
+                <div className="mt-auto flex flex-wrap gap-1.5 pt-5">
                   {item.tags.map((t) => (
-                    <Badge key={t}>{t}</Badge>
+                    <Badge key={t} tone="raised">
+                      {t}
+                    </Badge>
                   ))}
                 </div>
-              </Card>
+              </article>
             );
           })}
         </div>

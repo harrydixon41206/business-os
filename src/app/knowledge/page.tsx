@@ -11,9 +11,9 @@ export default function KnowledgePage() {
     <>
       <PageHeader
         title="Knowledge"
-        description="Documents, research, meeting notes and decisions. The advisers draw on everything here."
+        description="Documents, research, meetings and decisions. The advisers draw on everything here."
         action={
-          <Button variant="secondary" disabled title="Arrives in milestone 6">
+          <Button variant="tonal" disabled title="Arrives in milestone 6">
             <Upload className="size-4" /> Upload
           </Button>
         }

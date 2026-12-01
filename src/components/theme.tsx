@@ -25,12 +25,13 @@ function useHasMounted() {
   return useSyncExternalStore(subscribe, () => true, () => false);
 }
 
+/** A pill-shaped segmented control for light / system / dark. */
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
   const mounted = useHasMounted();
 
   return (
-    <div className="inline-flex rounded-lg border border-border p-0.5" role="radiogroup" aria-label="Theme">
+    <div className="inline-flex rounded-full bg-surface p-1" role="radiogroup" aria-label="Theme">
       {OPTIONS.map(({ value, label, Icon }) => {
         const active = mounted && theme === value;
         return (
@@ -42,11 +43,11 @@ export function ThemeToggle() {
             title={label}
             onClick={() => setTheme(value)}
             className={cn(
-              "inline-flex size-7 items-center justify-center rounded-md transition-colors",
-              active ? "bg-surface-muted text-foreground" : "text-subtle-foreground hover:text-foreground",
+              "inline-flex size-8 items-center justify-center rounded-full transition-colors",
+              active ? "bg-surface-raised text-foreground shadow-sm" : "text-subtle-foreground hover:text-foreground",
             )}
           >
-            <Icon className="size-3.5" />
+            <Icon className="size-4" />
           </button>
         );
       })}

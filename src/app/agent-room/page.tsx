@@ -9,7 +9,7 @@ export default function AgentRoomPage() {
     <>
       <PageHeader
         title="Agent Room"
-        description="Talk to one adviser, or put a question to all five and see where they agree, where they don't, and why."
+        description="Talk to one adviser, or ask all five and see where they agree, where they don't, and why."
       />
       <AgentRoom />
       <SampleDataNotice />

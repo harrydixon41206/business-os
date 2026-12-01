@@ -14,22 +14,21 @@ export function PriorityList({ initial }: { initial: Priority[] }) {
     setItems((prev) => prev.map((p) => (p.id === id ? { ...p, done: !p.done } : p)));
 
   return (
-    <ol className="divide-y divide-border">
-      {items.map((p, i) => (
-        <li key={p.id} className="flex items-center gap-4 px-5 py-4">
-          <span className="w-4 font-serif text-sm text-subtle-foreground">{i + 1}</span>
+    <ol className="space-y-2 px-3 pb-3">
+      {items.map((p) => (
+        <li key={p.id} className="flex items-center gap-4 rounded-[20px] bg-surface-raised px-4 py-4">
           <button
             onClick={() => toggle(p.id)}
             aria-label={p.done ? `Mark "${p.title}" as not done` : `Mark "${p.title}" as done`}
             className={cn(
-              "flex size-[18px] shrink-0 items-center justify-center rounded-full border transition-colors",
-              p.done ? "border-foreground bg-foreground text-background" : "border-border-strong hover:border-foreground",
+              "flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-all active:scale-90",
+              p.done ? "border-foreground bg-foreground text-background" : "border-subtle-foreground hover:border-foreground",
             )}
           >
-            {p.done && <Check className="size-3" strokeWidth={3} />}
+            {p.done && <Check className="size-3.5" strokeWidth={3} />}
           </button>
           <div className="min-w-0 flex-1">
-            <p className={cn("text-[15px] transition-colors", p.done && "text-subtle-foreground line-through")}>
+            <p className={cn("text-[15px] font-medium transition-colors", p.done && "text-subtle-foreground line-through")}>
               {p.title}
             </p>
             <p className="mt-0.5 text-[13px] text-muted-foreground">{p.context}</p>

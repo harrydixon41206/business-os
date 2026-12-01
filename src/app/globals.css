@@ -4,73 +4,73 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens: "warm minimal".
- * Every colour in the app comes from these variables, so the whole look can be
- * adjusted here. Light values live on :root; .dark redefines the same names.
+ * Design tokens: "abstract minimal", inspired by Pixel / Material You.
+ * White page, soft grey tonal containers, no borders where a shape will do,
+ * and the five agent colours as the only saturated colour in the interface.
+ * Light values live on :root; .dark redefines the same names.
  */
 :root {
-  --background: #faf9f7; /* warm paper */
-  --surface: #ffffff; /* cards */
-  --surface-muted: #f3f1ed; /* hover states, wells */
-  --foreground: #1c1b19; /* ink */
-  --muted-foreground: #6b6860;
-  --subtle-foreground: #8f8b82;
-  --border: #e7e4de;
-  --border-strong: #d6d2ca;
-  --accent: #8a6a45; /* muted bronze */
-  --accent-soft: #f2ebe1;
-  --chart: #a0652b; /* validated single-series chart colour */
-  --positive: #3f6f4a;
-  --negative: #9a3b32;
+  --background: #ffffff;
+  --surface: #f4f5f7; /* tonal container */
+  --surface-strong: #e9ebef; /* hover / selected */
+  --surface-raised: #ffffff; /* cards sitting inside a container */
+  --foreground: #1b1b1f;
+  --muted-foreground: #5f6368;
+  --subtle-foreground: #8a8d93;
+  --border: #e3e5e8;
+  --positive: #12855b;
+  --chart: #1b1b1f;
 
-  /* Agent identity colours */
-  --agent-athena: #5e6b45;
-  --agent-hephaestus: #9a5634;
-  --agent-hermes: #3b6f6c;
-  --agent-apollo: #9c7620;
-  --agent-ares: #8b3a3a;
+  /*
+   * Agent identity colours: validated as a set for colour-blind separation.
+   * The -on colour is the text/icon colour to use on top of a solid fill.
+   */
+  --agent-athena: #257de0;
+  --agent-athena-on: #ffffff;
+  --agent-hephaestus: #f47230;
+  --agent-hephaestus-on: #1b1b1f;
+  --agent-hermes: #00b894;
+  --agent-hermes-on: #1b1b1f;
+  --agent-apollo: #f2a600;
+  --agent-apollo-on: #1b1b1f;
+  --agent-ares: #ec4647;
+  --agent-ares-on: #ffffff;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #141311;
-  --surface: #1b1a17;
-  --surface-muted: #23221e;
-  --foreground: #eceae5;
-  --muted-foreground: #a29f97;
-  --subtle-foreground: #7d7a72;
-  --border: #2e2c28;
-  --border-strong: #3d3a35;
-  --accent: #c9a57a;
-  --accent-soft: #2a241c;
-  --chart: #c98a45;
-  --positive: #8cc09a;
-  --negative: #e0897f;
+  --background: #111214;
+  --surface: #1d1e21;
+  --surface-strong: #2a2b2f;
+  --surface-raised: #26272b;
+  --foreground: #e8e9ec;
+  --muted-foreground: #a6a9af;
+  --subtle-foreground: #7c7f86;
+  --border: #303237;
+  --positive: #4cc38a;
+  --chart: #e8e9ec;
 
-  --agent-athena: #a3b07f;
-  --agent-hephaestus: #d48b65;
-  --agent-hermes: #7fb3ae;
-  --agent-apollo: #d8b460;
-  --agent-ares: #d07c7c;
+  --agent-athena: #338ced;
+  --agent-hephaestus: #e76624;
+  --agent-hermes: #00a888;
+  --agent-apollo: #d28e05;
+  --agent-ares: #e5484d;
+  --agent-ares-on: #ffffff;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
-  --color-surface-muted: var(--surface-muted);
+  --color-surface-strong: var(--surface-strong);
+  --color-surface-raised: var(--surface-raised);
   --color-foreground: var(--foreground);
   --color-muted-foreground: var(--muted-foreground);
   --color-subtle-foreground: var(--subtle-foreground);
   --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
-  --color-accent: var(--accent);
-  --color-accent-soft: var(--accent-soft);
-  --color-chart: var(--chart);
   --color-positive: var(--positive);
-  --color-negative: var(--negative);
+  --color-chart: var(--chart);
 
-  --font-sans: var(--font-geist-sans);
-  --font-serif: var(--font-newsreader);
+  --font-sans: var(--font-figtree);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -80,14 +80,14 @@ body {
 }
 
 ::selection {
-  background: var(--accent-soft);
+  background: color-mix(in oklab, var(--agent-athena) 22%, transparent);
 }
 
-/* Subtle page entrance used on every section. */
+/* Page entrance: a short rise, then content settles. */
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -96,11 +96,27 @@ body {
 }
 
 .animate-rise-in {
-  animation: rise-in 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: rise-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Slow drift for the decorative shapes on the dashboard. */
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(0, -6px) rotate(6deg);
+  }
+}
+
+.animate-drift {
+  animation: drift 9s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-rise-in {
+  .animate-rise-in,
+  .animate-drift {
     animation: none;
   }
 }
