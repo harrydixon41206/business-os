@@ -1,18 +1,72 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUp, Check } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Sparkles } from "lucide-react";
 import { AGENTS, agentTint, getAgent, type AgentId } from "@/lib/agents";
-import { SAMPLE_CHATS, SAMPLE_CONSULTATION, type ChatMessage } from "@/lib/sample-data";
+import {
+  SAMPLE_CHATS,
+  SAMPLE_CONSULTATION,
+  type ChatMessage,
+  type Position,
+  type Synthesis,
+} from "@/lib/sample-data";
 import { AgentMark, AgentShape } from "./agent-mark";
 import { Badge, Button, Card } from "./ui";
 import { cn } from "@/lib/utils";
 
 type Mode = "chat" | "consultation";
 
+interface Consultation {
+  id: string;
+  question: string;
+  /** Set when the consultation was escalated from a one-to-one chat. */
+  origin?: { agent: AgentId; brief: string };
+  positions: Position[] | null; // null = waiting for the advisers
+  synthesis: Synthesis | null;
+}
+
+const PROTOTYPE_PREFIX = "(Prototype)";
+
+/** The five shapes in a small cluster: the icon for "all five advisers". */
+function FiveShapes({ small = false }: { small?: boolean }) {
+  // Shape size and spacing in px; two rows (three shapes, then two).
+  const s = small ? { shape: 12, step: 8, row: 8 } : { shape: 20, step: 13, row: 12 };
+  return (
+    <span
+      aria-hidden
+      className="relative flex shrink-0"
+      style={{ width: s.step * 2 + s.shape, height: s.row + s.shape }}
+    >
+      {AGENTS.map((a, i) => (
+        <AgentShape
+          key={a.id}
+          agent={a.id}
+          className="absolute"
+          style={{ width: s.shape, height: s.shape, left: (i % 3) * s.step, top: i < 3 ? 0 : s.row }}
+        />
+      ))}
+    </span>
+  );
+}
+
 export function AgentRoom() {
   const [mode, setMode] = useState<Mode>("chat");
   const [selected, setSelected] = useState<AgentId>("athena");
+  // Chats live here (not inside the chat view) so they survive switching screens.
+  const [chats, setChats] = useState<Record<AgentId, ChatMessage[]>>(SAMPLE_CHATS);
+  const [consultations, setConsultations] = useState<Consultation[]>([
+    { id: "sample", ...SAMPLE_CONSULTATION },
+  ]);
+  const [activeConsultation, setActiveConsultation] = useState("sample");
+
+  const startConsultation = (c: Omit<Consultation, "id" | "positions" | "synthesis">) => {
+    const id = crypto.randomUUID();
+    setConsultations((prev) => [{ ...c, id, positions: null, synthesis: null }, ...prev]);
+    setActiveConsultation(id);
+    setMode("consultation");
+  };
+
+  const current = consultations.find((c) => c.id === activeConsultation) ?? consultations[0];
 
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
@@ -21,22 +75,40 @@ export function AgentRoom() {
         <button
           onClick={() => setMode("consultation")}
           className={cn(
-            "flex shrink-0 items-center gap-3 rounded-[24px] px-4 py-4 text-left transition-colors lg:mb-4",
+            "flex shrink-0 items-center gap-3 rounded-[24px] px-4 py-4 text-left transition-colors",
             mode === "consultation" ? "bg-foreground text-background" : "bg-surface hover:bg-surface-strong",
           )}
         >
-          <span className="relative flex h-8 w-12 shrink-0">
-            {AGENTS.map((a, i) => (
-              <AgentShape key={a.id} agent={a.id} className="absolute size-5" style={{ left: (i % 3) * 13, top: i < 3 ? 0 : 12 }} />
-            ))}
-          </span>
+          <FiveShapes />
           <span>
             <span className="block text-sm font-semibold">Consult all five</span>
             <span className={cn("block text-xs", mode === "consultation" ? "text-background/70" : "text-muted-foreground")}>
-              Positions, debate, synthesis
+              {consultations.length} consultation{consultations.length === 1 ? "" : "s"}
             </span>
           </span>
         </button>
+
+        {/* Consultation history, shown while in consultation mode */}
+        {mode === "consultation" && (
+          <ul className="hidden space-y-1 px-1 pb-2 lg:block">
+            {consultations.map((c) => (
+              <li key={c.id}>
+                <button
+                  onClick={() => setActiveConsultation(c.id)}
+                  className={cn(
+                    "flex w-full items-start gap-2 rounded-2xl px-3 py-2 text-left text-[13px] leading-snug transition-colors",
+                    c.id === current.id ? "bg-surface font-medium" : "text-muted-foreground hover:bg-surface",
+                  )}
+                >
+                  {c.origin && <AgentMark agent={c.origin.agent} size="sm" className="mt-px size-4" />}
+                  <span className="line-clamp-2">{c.question}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="hidden h-2 lg:block" />
 
         {AGENTS.map((a) => {
           const active = mode === "chat" && selected === a.id;
@@ -65,28 +137,71 @@ export function AgentRoom() {
       </nav>
 
       {/* Right: the conversation */}
-      {mode === "chat" ? <AgentChat key={selected} agentId={selected} /> : <Consultation />}
+      {mode === "chat" ? (
+        <AgentChat
+          key={selected}
+          agentId={selected}
+          messages={chats[selected]}
+          onMessages={(update) => setChats((prev) => ({ ...prev, [selected]: update(prev[selected]) }))}
+          onEscalate={startConsultation}
+        />
+      ) : (
+        <ConsultationView key={current.id} consultation={current} />
+      )}
     </div>
   );
 }
 
 /* ---------- One-to-one chat ---------- */
 
-function AgentChat({ agentId }: { agentId: AgentId }) {
+/**
+ * PROTOTYPE stand-in for the AI summary. In the live version a fast model
+ * (e.g. Claude Haiku) writes this brief from the whole conversation.
+ * The idea is presented neutrally so the other advisers judge it on its merits.
+ */
+function draftBrief(agentId: AgentId, messages: ChatMessage[]) {
+  const agentMsgs = messages.filter((m) => m.from === agentId && !m.text.startsWith(PROTOTYPE_PREFIX));
+  const userMsgs = messages.filter((m) => m.from === "user");
+  const idea = agentMsgs.at(-1)?.text ?? "";
+  const context = userMsgs.at(-1)?.text ?? "";
+  return {
+    question: context || "Should we adopt this idea?",
+    brief: [
+      context && `The question: ${context}`,
+      idea && `An idea under consideration: ${idea}`,
+      "Assess this idea independently. Where do you agree, where would you push back, and what would you recommend overall?",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+  };
+}
+
+function AgentChat({
+  agentId,
+  messages,
+  onMessages,
+  onEscalate,
+}: {
+  agentId: AgentId;
+  messages: ChatMessage[];
+  onMessages: (update: (prev: ChatMessage[]) => ChatMessage[]) => void;
+  onEscalate: (c: { question: string; origin: { agent: AgentId; brief: string } }) => void;
+}) {
   const agent = getAgent(agentId);
-  const [messages, setMessages] = useState<ChatMessage[]>(SAMPLE_CHATS[agentId]);
   const [draft, setDraft] = useState("");
+  const [escalation, setEscalation] = useState<{ question: string; brief: string } | null>(null);
+  const canEscalate = messages.some((m) => m.from === agentId && !m.text.startsWith(PROTOTYPE_PREFIX));
 
   const send = () => {
     const text = draft.trim();
     if (!text) return;
-    setMessages((m) => [
+    onMessages((m) => [
       ...m,
       { id: crypto.randomUUID(), from: "user", text },
       {
         id: crypto.randomUUID(),
         from: agentId,
-        text: `(Prototype) ${agent.name} isn't connected to the AI yet. Live responses arrive in milestone 3.`,
+        text: `${PROTOTYPE_PREFIX} ${agent.name} isn't connected to the AI yet. Live responses arrive in milestone 3.`,
       },
     ]);
     setDraft("");
@@ -95,10 +210,7 @@ function AgentChat({ agentId }: { agentId: AgentId }) {
   return (
     <div className="flex min-h-[600px] flex-col">
       {/* Header: a large tinted panel with the agent's shape */}
-      <div
-        className="relative overflow-hidden rounded-[32px] px-7 py-7"
-        style={{ backgroundColor: agentTint(agentId, 16) }}
-      >
+      <div className="relative overflow-hidden rounded-[32px] px-7 py-7" style={{ backgroundColor: agentTint(agentId, 16) }}>
         <AgentShape agent={agentId} className="absolute -right-8 -top-10 size-44 opacity-90" />
         <div className="relative max-w-[75%]">
           <p className="text-sm font-medium text-muted-foreground">{agent.role}</p>
@@ -127,37 +239,107 @@ function AgentChat({ agentId }: { agentId: AgentId }) {
         )}
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-        className="flex items-end gap-2 rounded-[28px] bg-surface py-2 pl-5 pr-2"
-      >
-        <textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+      {escalation ? (
+        /* Review the brief before it goes to all five */
+        <Card className="p-6">
+          <div className="flex items-center gap-3">
+            <FiveShapes />
+            <div>
+              <p className="text-base font-semibold">Ask all five advisers</p>
+              <p className="text-[13px] text-muted-foreground">
+                Check the summary of your chat with {agent.name}, then start a consultation.
+              </p>
+            </div>
+          </div>
+
+          <label className="mt-5 block text-xs font-semibold text-muted-foreground" htmlFor="esc-question">
+            Question
+          </label>
+          <input
+            id="esc-question"
+            value={escalation.question}
+            onChange={(e) => setEscalation({ ...escalation, question: e.target.value })}
+            className="mt-1.5 h-12 w-full rounded-[16px] bg-surface-raised px-4 text-[15px] outline-none focus:ring-2 focus:ring-border"
+          />
+
+          <label className="mt-4 block text-xs font-semibold text-muted-foreground" htmlFor="esc-brief">
+            Summary for the advisers
+          </label>
+          <textarea
+            id="esc-brief"
+            value={escalation.brief}
+            onChange={(e) => setEscalation({ ...escalation, brief: e.target.value })}
+            rows={7}
+            className="mt-1.5 w-full resize-y rounded-[16px] bg-surface-raised px-4 py-3 text-[14px] leading-relaxed outline-none focus:ring-2 focus:ring-border"
+          />
+          <p className="mt-2 text-xs text-subtle-foreground">
+            The idea is presented neutrally, without naming {agent.name}, so the others judge it on its merits.
+            Prototype: this summary is a template. In the live version, AI writes it from the whole conversation.
+          </p>
+
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Button
+              disabled={!escalation.question.trim() || !escalation.brief.trim()}
+              onClick={() =>
+                onEscalate({
+                  question: escalation.question.trim(),
+                  origin: { agent: agentId, brief: escalation.brief.trim() },
+                })
+              }
+            >
+              Start consultation
+            </Button>
+            <Button variant="ghost" onClick={() => setEscalation(null)}>
+              Cancel
+            </Button>
+          </div>
+        </Card>
+      ) : (
+        <>
+          {canEscalate && (
+            <div className="mb-3 flex justify-end">
+              <button
+                onClick={() => setEscalation(draftBrief(agentId, messages))}
+                className="inline-flex items-center gap-2 rounded-full bg-surface py-2 pl-3 pr-4 text-[13px] font-medium transition-colors hover:bg-surface-strong"
+              >
+                <FiveShapes small />
+                Ask all five about this
+              </button>
+            </div>
+          )}
+          <form
+            onSubmit={(e) => {
               e.preventDefault();
               send();
-            }
-          }}
-          rows={1}
-          aria-label={`Message ${agent.name}`}
-          placeholder={`Ask ${agent.name}…`}
-          className="max-h-40 min-h-10 flex-1 resize-none bg-transparent py-2.5 text-[15px] outline-none placeholder:text-subtle-foreground"
-        />
-        <button
-          type="submit"
-          aria-label="Send"
-          disabled={!draft.trim()}
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 disabled:opacity-40"
-          style={{ backgroundColor: agent.colorVar, color: agent.onColorVar }}
-        >
-          <ArrowUp className="size-5" />
-        </button>
-      </form>
+            }}
+            className="flex items-end gap-2 rounded-[28px] bg-surface py-2 pl-5 pr-2"
+          >
+            <textarea
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+              rows={1}
+              aria-label={`Message ${agent.name}`}
+              placeholder={`Ask ${agent.name}…`}
+              className="max-h-40 min-h-10 flex-1 resize-none bg-transparent py-2.5 text-[15px] outline-none placeholder:text-subtle-foreground"
+            />
+            <button
+              type="submit"
+              aria-label="Send"
+              disabled={!draft.trim()}
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 disabled:opacity-40"
+              style={{ backgroundColor: agent.colorVar, color: agent.onColorVar }}
+            >
+              <ArrowUp className="size-5" />
+            </button>
+          </form>
+        </>
+      )}
     </div>
   );
 }
@@ -166,15 +348,22 @@ function AgentChat({ agentId }: { agentId: AgentId }) {
 
 const STAGES = ["Framing", "Positions", "Cross-examination", "Synthesis", "Decision"];
 
-function Consultation() {
-  const c = SAMPLE_CONSULTATION;
+function ConsultationView({ consultation: c }: { consultation: Consultation }) {
   const [decided, setDecided] = useState(false);
-  const completed = decided ? 5 : 4;
+  const [briefOpen, setBriefOpen] = useState(true);
+  const completed = decided ? 5 : c.synthesis ? 4 : 1;
 
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm text-muted-foreground">Question to all five</p>
+        {c.origin ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <AgentMark agent={c.origin.agent} size="sm" />
+            Raised in your chat with {getAgent(c.origin.agent).name}
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">Question to all five</p>
+        )}
         <p className="mt-2 text-3xl font-normal leading-tight tracking-tight md:text-4xl">{c.question}</p>
         <ol className="mt-6 flex flex-wrap gap-2" aria-label="Consultation stages">
           {STAGES.map((s, i) => {
@@ -195,75 +384,129 @@ function Consultation() {
         </ol>
       </div>
 
-      {/* Positions */}
-      <section>
-        <p className="mb-4 text-[13px] text-muted-foreground">
-          Each adviser answered without seeing the others. Challenges come from the cross-examination round.
-        </p>
-        <div className="grid gap-3 md:grid-cols-2">
-          {c.positions.map((p) => {
-            const a = getAgent(p.agent);
-            return (
-              <article
-                key={p.agent}
-                className="flex flex-col rounded-[28px] p-6"
-                style={{ backgroundColor: agentTint(p.agent, 12) }}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-3">
-                    <AgentMark agent={p.agent} />
-                    <span>
-                      <span className="block text-sm font-semibold">{a.name}</span>
-                      <span className="block text-xs text-muted-foreground">{a.role}</span>
-                    </span>
-                  </span>
-                  <Badge tone="raised">{p.confidence}</Badge>
-                </div>
-                <p className="mt-5 text-xl font-medium leading-snug tracking-tight">{p.stance}</p>
-                <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{p.reasoning}</p>
-                {p.challenge && (
-                  <div className="mt-5 flex gap-3 rounded-[20px] bg-surface-raised p-4">
-                    <AgentMark agent="ares" size="sm" />
-                    <div>
-                      <p className="text-xs font-semibold">Ares challenges</p>
-                      <p className="mt-0.5 text-[13px] leading-relaxed">{p.challenge}</p>
-                    </div>
-                  </div>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Synthesis */}
-      <Card className="p-7">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-semibold">Synthesis</p>
-          <Badge tone="raised">{c.synthesis.confidence} confidence</Badge>
-        </div>
-        <p className="mt-3 text-2xl font-normal leading-snug tracking-tight">{c.synthesis.recommendation}</p>
-
-        <div className="mt-7 grid gap-3 md:grid-cols-3">
-          <SynthesisList title="Where they agree" items={c.synthesis.agreements} />
-          <SynthesisList title="Unresolved disagreement" items={c.synthesis.disagreements} />
-          <SynthesisList title="Verify before deciding" items={c.synthesis.verify} />
-        </div>
-
-        <div className="mt-7 flex flex-wrap items-center gap-3">
-          {decided ? (
-            <p className="flex items-center gap-2 text-sm font-medium text-positive">
-              <Check className="size-4" /> Decision recorded in Knowledge (prototype)
-            </p>
-          ) : (
-            <>
-              <Button onClick={() => setDecided(true)}>Accept and record decision</Button>
-              <Button variant="tonal">Ask a follow-up</Button>
-            </>
+      {/* The brief that was sent, for escalated consultations */}
+      {c.origin && (
+        <Card className="p-6">
+          <button
+            onClick={() => setBriefOpen((o) => !o)}
+            aria-expanded={briefOpen}
+            className="flex w-full items-center justify-between text-left"
+          >
+            <span className="text-sm font-semibold">Summary sent to the advisers</span>
+            <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", briefOpen && "rotate-180")} />
+          </button>
+          {briefOpen && (
+            <p className="mt-3 whitespace-pre-line text-[14px] leading-relaxed text-muted-foreground">{c.origin.brief}</p>
           )}
-        </div>
-      </Card>
+        </Card>
+      )}
+
+      {c.positions ? (
+        <Positions positions={c.positions} />
+      ) : (
+        <PendingPositions originAgent={c.origin?.agent} />
+      )}
+
+      {c.synthesis && (
+        <Card className="p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm font-semibold">Synthesis</p>
+            <Badge tone="raised">{c.synthesis.confidence} confidence</Badge>
+          </div>
+          <p className="mt-3 text-2xl font-normal leading-snug tracking-tight">{c.synthesis.recommendation}</p>
+
+          <div className="mt-7 grid gap-3 md:grid-cols-3">
+            <SynthesisList title="Where they agree" items={c.synthesis.agreements} />
+            <SynthesisList title="Unresolved disagreement" items={c.synthesis.disagreements} />
+            <SynthesisList title="Verify before deciding" items={c.synthesis.verify} />
+          </div>
+
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            {decided ? (
+              <p className="flex items-center gap-2 text-sm font-medium text-positive">
+                <Check className="size-4" /> Decision recorded in Knowledge (prototype)
+              </p>
+            ) : (
+              <>
+                <Button onClick={() => setDecided(true)}>Accept and record decision</Button>
+                <Button variant="tonal">Ask a follow-up</Button>
+              </>
+            )}
+          </div>
+        </Card>
+      )}
     </div>
+  );
+}
+
+function Positions({ positions }: { positions: Position[] }) {
+  return (
+    <section>
+      <p className="mb-4 text-[13px] text-muted-foreground">
+        Each adviser answered without seeing the others. Challenges come from the cross-examination round.
+      </p>
+      <div className="grid gap-3 md:grid-cols-2">
+        {positions.map((p) => {
+          const a = getAgent(p.agent);
+          return (
+            <article key={p.agent} className="flex flex-col rounded-[28px] p-6" style={{ backgroundColor: agentTint(p.agent, 12) }}>
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-3">
+                  <AgentMark agent={p.agent} />
+                  <span>
+                    <span className="block text-sm font-semibold">{a.name}</span>
+                    <span className="block text-xs text-muted-foreground">{a.role}</span>
+                  </span>
+                </span>
+                <Badge tone="raised">{p.confidence}</Badge>
+              </div>
+              <p className="mt-5 text-xl font-medium leading-snug tracking-tight">{p.stance}</p>
+              <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{p.reasoning}</p>
+              {p.challenge && (
+                <div className="mt-5 flex gap-3 rounded-[20px] bg-surface-raised p-4">
+                  <AgentMark agent="ares" size="sm" />
+                  <div>
+                    <p className="text-xs font-semibold">Ares challenges</p>
+                    <p className="mt-0.5 text-[13px] leading-relaxed">{p.challenge}</p>
+                  </div>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** What a new consultation looks like before the advisers respond. */
+function PendingPositions({ originAgent }: { originAgent?: AgentId }) {
+  return (
+    <section>
+      <p className="mb-4 flex items-center gap-2 text-[13px] text-muted-foreground">
+        <Sparkles className="size-4" />
+        Prototype: the advisers aren&apos;t connected yet. Their independent positions will appear here (milestone 5).
+      </p>
+      <div className="grid gap-3 md:grid-cols-2">
+        {AGENTS.map((a) => (
+          <article key={a.id} className="rounded-[28px] p-6" style={{ backgroundColor: agentTint(a.id, 8) }}>
+            <div className="flex items-center gap-3">
+              <AgentMark agent={a.id} className="animate-pulse" />
+              <span>
+                <span className="block text-sm font-semibold">{a.name}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {a.id === originAgent ? "Raised the idea · will defend it in cross-examination" : "Waiting to respond"}
+                </span>
+              </span>
+            </div>
+            <div className="mt-6 space-y-2" aria-hidden>
+              <div className="h-3 w-4/5 rounded-full bg-surface-raised" />
+              <div className="h-3 w-3/5 rounded-full bg-surface-raised" />
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
 

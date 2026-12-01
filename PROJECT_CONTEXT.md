@@ -45,6 +45,13 @@ Principles:
 4. **Synthesis by a neutral chair** (not one of the five). It produces a consolidated recommendation, points of agreement, **disagreements left unresolved** (never smoothed over), assumptions to verify, and a confidence level.
 5. **Decision**: the user decides. The decision and its reasoning are saved to the decision log in Knowledge.
 
+**Escalating from a one-to-one chat ("Ask all five about this").** When one adviser raises an idea worth wider scrutiny, a button on the chat screen:
+1. Summarises the conversation into a question and a brief. In the live version a fast, cheap model (e.g. Claude Haiku 5.5) writes this from the whole conversation.
+2. Lets the user review and edit both before sending.
+3. Starts a collective consultation carrying the brief. It records where the idea came from, for the user's reference.
+
+In the brief, the idea is presented **neutrally, without naming the adviser who raised it**, so the others judge it on its merits rather than deferring to or piling onto a colleague. The originating adviser defends the idea during cross-examination.
+
 Supporting rules:
 - Agents **propose** actions (tasks, project changes). The user approves them; agents never change data directly.
 - HERMES uses calculation tools and real data, not mental arithmetic, and shows its working.
@@ -168,6 +175,7 @@ Later candidates: cover letters, live job matching, application tracking, interv
 | 2026-12-01 | Agent colours (checked for colour-blind separation): Athena blue, Hephaestus orange, Hermes aqua, Apollo yellow, Ares red |
 | 2026-12-01 | Agent shapes (identity never relies on colour alone): Athena clover, Hephaestus rounded square, Hermes coin (circle), Apollo sun, Ares rounded triangle. Two-letter Greek monograms inside (ΑΘ, ΗΦ, ΕΡ, ΑΠ, ΑΡ) |
 | 2026-12-01 | Light and dark themes, following the system setting by default, with a manual toggle |
+| 2026-12-01 | "Ask all five about this" escalation from one-to-one chats: AI summary, reviewed and edited by the user, then a consultation. The idea is anonymised in the brief |
 | 2026-12-01 | Next.js 16.4 (Turbopack, Cache Components on), Tailwind 4, next-themes, lucide-react. Simple UI primitives hand-written for now; shadcn/ui components to be added when richer ones are needed |
 | 2026-12-01 | Milestone 1 (UI prototype) built: all six sections with sample data. Typecheck, lint and production build pass |
 

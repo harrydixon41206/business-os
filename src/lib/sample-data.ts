@@ -232,7 +232,15 @@ export interface Position {
   challenge?: string;
 }
 
-export const SAMPLE_CONSULTATION = {
+export interface Synthesis {
+  recommendation: string;
+  agreements: string[];
+  disagreements: string[];
+  verify: string[];
+  confidence: "Low" | "Medium" | "High";
+}
+
+export const SAMPLE_CONSULTATION: { question: string; positions: Position[]; synthesis: Synthesis } = {
   question: "What should our launch price be for the B2C plan?",
   positions: [
     { agent: "athena", stance: "£9.99/month, with an annual plan", reasoning: "Price signals quality. Positioning as ongoing guidance supports a premium over one-off CV tools.", confidence: "Medium", challenge: "Premium positioning needs proof of value we don't have yet." },
@@ -240,7 +248,7 @@ export const SAMPLE_CONSULTATION = {
     { agent: "hermes", stance: "£7.99/month, £59/year", reasoning: "About 383 monthly subscribers reach the target. The annual plan reduces exposure to churn.", confidence: "Medium", challenge: "The churn assumption is untested. Show the model at 20% monthly churn." },
     { agent: "apollo", stance: "Free tier plus £6.99/month", reasoning: "A free career-discovery tier drives sign-ups and word of mouth. Upgrades come from CV tailoring.", confidence: "Medium", challenge: "Free tiers cost AI usage with no revenue. What's the conversion assumption?" },
     { agent: "ares", stance: "Don't fix a price yet", reasoning: "We have no willingness-to-pay data. Run a pre-sale or a priced waitlist first; any number now is a guess.", confidence: "High" },
-  ] satisfies Position[],
+  ],
   synthesis: {
     recommendation: "Test willingness to pay before committing: offer a founding-member price of £59/year on the waitlist page, with a single monthly plan at £7.99 as the default.",
     agreements: ["One plan at launch", "Include an annual option to counter churn"],
