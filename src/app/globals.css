@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+/* Dark mode is driven by a `dark` class on <html> (set by next-themes). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens: "warm minimal".
+ * Every colour in the app comes from these variables, so the whole look can be
+ * adjusted here. Light values live on :root; .dark redefines the same names.
+ */
+:root {
+  --background: #faf9f7; /* warm paper */
+  --surface: #ffffff; /* cards */
+  --surface-muted: #f3f1ed; /* hover states, wells */
+  --foreground: #1c1b19; /* ink */
+  --muted-foreground: #6b6860;
+  --subtle-foreground: #8f8b82;
+  --border: #e7e4de;
+  --border-strong: #d6d2ca;
+  --accent: #8a6a45; /* muted bronze */
+  --accent-soft: #f2ebe1;
+  --chart: #a0652b; /* validated single-series chart colour */
+  --positive: #3f6f4a;
+  --negative: #9a3b32;
+
+  /* Agent identity colours */
+  --agent-athena: #5e6b45;
+  --agent-hephaestus: #9a5634;
+  --agent-hermes: #3b6f6c;
+  --agent-apollo: #9c7620;
+  --agent-ares: #8b3a3a;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #141311;
+  --surface: #1b1a17;
+  --surface-muted: #23221e;
+  --foreground: #eceae5;
+  --muted-foreground: #a29f97;
+  --subtle-foreground: #7d7a72;
+  --border: #2e2c28;
+  --border-strong: #3d3a35;
+  --accent: #c9a57a;
+  --accent-soft: #2a241c;
+  --chart: #c98a45;
+  --positive: #8cc09a;
+  --negative: #e0897f;
+
+  --agent-athena: #a3b07f;
+  --agent-hephaestus: #d48b65;
+  --agent-hermes: #7fb3ae;
+  --agent-apollo: #d8b460;
+  --agent-ares: #d07c7c;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-chart: var(--chart);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+
+  --font-sans: var(--font-geist-sans);
+  --font-serif: var(--font-newsreader);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* Subtle page entrance used on every section. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-rise-in {
+  animation: rise-in 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise-in {
+    animation: none;
+  }
+}
