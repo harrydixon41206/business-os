@@ -57,7 +57,7 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium transition-[background-color,transform] active:scale-[0.97]",
+        "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium transition-[background-color,transform,opacity] duration-200 ease-[var(--ease-emphasized)] active:scale-[0.96]",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
         "disabled:pointer-events-none disabled:opacity-40",
         variant === "primary" && "bg-foreground text-background hover:bg-foreground/85",
@@ -88,7 +88,7 @@ export function Progress({
       className={cn("h-2 w-full overflow-hidden rounded-full bg-surface-strong", className)}
     >
       <div
-        className="h-full rounded-full transition-[width] duration-700"
+        className="animate-grow-x h-full rounded-full transition-[width] duration-700 ease-[var(--ease-emphasized)]"
         style={{ width: `${Math.max(value, value > 0 ? 3 : 0)}%`, backgroundColor: color }}
       />
     </div>

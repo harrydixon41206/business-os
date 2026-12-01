@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Check } from "lucide-react";
 import { AgentLabel, AgentMark } from "@/components/agent-mark";
+import { PageTransition } from "@/components/page-transition";
 import { Badge, Card, CardHeader, PageHeader, Progress, SampleDataNotice, SectionTitle } from "@/components/ui";
 import { PROJECTS, TASKS, type TaskStatus } from "@/lib/sample-data";
 import { cn } from "@/lib/utils";
@@ -15,12 +16,12 @@ const COLUMNS: { status: TaskStatus; label: string }[] = [
 
 export default function ProjectsPage() {
   return (
-    <>
+    <PageTransition>
       <PageHeader title="Projects" description="Work in progress. Tasks an adviser proposed carry its shape." />
 
       <div className="grid gap-3 md:grid-cols-2">
-        {PROJECTS.map((p) => (
-          <Card key={p.id} className="flex flex-col p-6">
+        {PROJECTS.map((p, i) => (
+          <Card key={p.id} className="animate-stagger flex flex-col p-6" style={{ "--i": i } as React.CSSProperties}>
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-2xl font-normal tracking-tight">{p.name}</h2>
               <Badge tone={p.status === "Active" ? "raised" : "neutral"}>{p.status}</Badge>
@@ -83,6 +84,6 @@ export default function ProjectsPage() {
       </div>
 
       <SampleDataNotice />
-    </>
+    </PageTransition>
   );
 }

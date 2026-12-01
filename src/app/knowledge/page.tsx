@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Upload } from "lucide-react";
 import { KnowledgeBrowser } from "@/components/knowledge-browser";
+import { PageTransition } from "@/components/page-transition";
 import { Button, PageHeader, SampleDataNotice } from "@/components/ui";
 import { KNOWLEDGE } from "@/lib/sample-data";
 
@@ -8,7 +9,7 @@ export const metadata: Metadata = { title: "Knowledge" };
 
 export default function KnowledgePage() {
   return (
-    <>
+    <PageTransition>
       <PageHeader
         title="Knowledge"
         description="Documents, research, meetings and decisions. The advisers draw on everything here."
@@ -20,6 +21,6 @@ export default function KnowledgePage() {
       />
       <KnowledgeBrowser items={KNOWLEDGE} />
       <SampleDataNotice />
-    </>
+    </PageTransition>
   );
 }

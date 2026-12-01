@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AgentMark } from "@/components/agent-mark";
+import { PageTransition } from "@/components/page-transition";
 import { SignupsChart } from "@/components/signups-chart";
 import { Card, CardHeader, PageHeader, Progress, SampleDataNotice, SectionTitle } from "@/components/ui";
 import { agentTint, getAgent } from "@/lib/agents";
@@ -13,7 +14,7 @@ const CURRENT_PROFIT = 0;
 
 export default function IntelligencePage() {
   return (
-    <>
+    <PageTransition>
       <PageHeader
         title="Intelligence"
         description="Performance, metrics and opportunities. Pre-launch, so the focus is demand."
@@ -21,8 +22,8 @@ export default function IntelligencePage() {
 
       {/* Headline metrics */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {METRICS.map((m) => (
-          <Card key={m.label} className="p-6">
+        {METRICS.map((m, i) => (
+          <Card key={m.label} className="animate-stagger p-6" style={{ "--i": i } as React.CSSProperties}>
             <p className="text-[13px] text-muted-foreground">{m.label}</p>
             <p className="mt-3 text-4xl font-normal tracking-tight tabular-nums">{m.value}</p>
             <p className={cn("mt-2 text-xs font-medium", m.trend === "up" ? "text-positive" : "text-subtle-foreground")}>
@@ -75,6 +76,6 @@ export default function IntelligencePage() {
       </div>
 
       <SampleDataNotice />
-    </>
+    </PageTransition>
   );
 }

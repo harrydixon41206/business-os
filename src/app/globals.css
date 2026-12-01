@@ -83,11 +83,22 @@ body {
   background: color-mix(in oklab, var(--agent-athena) 22%, transparent);
 }
 
-/* Page entrance: a short rise, then content settles. */
+/* ------------------------------------------------------------------
+ * Motion
+ * Material-style timing: things leave quickly and arrive gently.
+ * ------------------------------------------------------------------ */
+:root {
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-exit: 140ms;
+  --duration-enter: 260ms;
+  --duration-move: 380ms;
+}
+
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -95,8 +106,55 @@ body {
   }
 }
 
-.animate-rise-in {
-  animation: rise-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes slide-up-soft {
+  from {
+    transform: translateY(10px);
+  }
+}
+
+@keyframes slide-down-soft {
+  to {
+    transform: translateY(6px);
+  }
+}
+
+@keyframes scale-in-soft {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
 }
 
 /* Slow drift for the decorative shapes on the dashboard. */
@@ -110,13 +168,149 @@ body {
   }
 }
 
+/* First load of the app. */
+.animate-rise-in {
+  animation: rise-in 420ms var(--ease-out) both;
+}
+
+/* Items that arrive one after another. Set --i on each item for the stagger. */
+.animate-stagger {
+  animation: rise-in 420ms var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 45ms);
+}
+
+/* A new chat message. */
+.animate-message {
+  animation: rise-in 320ms var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 6) * 50ms);
+}
+
+.animate-pop {
+  animation: pop 320ms var(--ease-emphasized) both;
+}
+
+.animate-scale-in {
+  animation: scale-in-soft 280ms var(--ease-out) both;
+}
+
+.animate-grow-x {
+  transform-origin: left center;
+  animation: grow-x 900ms var(--ease-emphasized) both;
+  animation-delay: 150ms;
+}
+
 .animate-drift {
   animation: drift 9s ease-in-out infinite;
 }
 
+/* The big shape in an adviser's header spins gently into place. */
+@keyframes shape-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-40deg);
+  }
+}
+.animate-shape-in {
+  animation: shape-in 700ms var(--ease-emphasized) both;
+  animation-delay: 120ms;
+}
+
+/* Smooth open/close for collapsible sections: toggle data-open on the wrapper. */
+.collapsible {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--duration-move) var(--ease-emphasized),
+    opacity var(--duration-enter) ease;
+}
+.collapsible[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.collapsible > * {
+  overflow: hidden;
+}
+
+/* ---------- View transitions (React <ViewTransition>) ---------- */
+
+/* Clicks pass through to the live page while a transition runs. */
+::view-transition {
+  pointer-events: none;
+}
+
+/* Page to page: the old page fades out quickly; the new one rises in. */
+::view-transition-old(.page) {
+  animation:
+    var(--duration-exit) ease-in both fade-out,
+    var(--duration-exit) ease-in both slide-down-soft;
+}
+::view-transition-new(.page) {
+  animation:
+    var(--duration-enter) ease-out var(--duration-exit) both fade-in,
+    var(--duration-move) var(--ease-out) var(--duration-exit) both slide-up-soft;
+}
+
+/* Same place, different content (switching adviser or view). */
+::view-transition-old(.swap) {
+  animation: var(--duration-exit) ease-in both fade-out;
+}
+::view-transition-new(.swap) {
+  animation:
+    var(--duration-enter) ease-out var(--duration-exit) both fade-in,
+    var(--duration-move) var(--ease-out) var(--duration-exit) both slide-up-soft;
+}
+
+/* Selection pills that glide between items. */
+::view-transition-group(.indicator) {
+  animation-duration: var(--duration-move);
+  animation-timing-function: var(--ease-emphasized);
+}
+
+/* Cards that reflow, arrive or leave (e.g. filtering Knowledge). */
+::view-transition-group(.card-move) {
+  animation-duration: var(--duration-move);
+  animation-timing-function: var(--ease-emphasized);
+}
+::view-transition-new(.card-in) {
+  animation: var(--duration-enter) var(--ease-out) var(--duration-exit) both scale-in-soft;
+}
+::view-transition-old(.card-out) {
+  animation: var(--duration-exit) ease-in both fade-out;
+}
+
+/* Theme switch: the new theme spreads in a circle from the toggle. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+.theme-reveal::view-transition-new(root) {
+  animation: theme-reveal 520ms var(--ease-emphasized);
+}
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  }
+  to {
+    clip-path: circle(150vmax at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  }
+}
+
+/* ---------- Reduced motion: keep everything instant. ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .animate-rise-in,
-  .animate-drift {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 }

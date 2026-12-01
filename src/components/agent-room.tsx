@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useState, ViewTransition } from "react";
 import { ArrowUp, Check, ChevronDown, Sparkles } from "lucide-react";
 import { AGENTS, agentTint, getAgent, type AgentId } from "@/lib/agents";
 import {
@@ -26,6 +26,8 @@ interface Consultation {
 }
 
 const PROTOTYPE_PREFIX = "(Prototype)";
+/** Messages beyond the sample ones were typed in this session. */
+const SAMPLE_COUNT = 2;
 
 /** The five shapes in a small cluster: the icon for "all five advisers". */
 function FiveShapes({ small = false }: { small?: boolean }) {
@@ -49,21 +51,36 @@ function FiveShapes({ small = false }: { small?: boolean }) {
   );
 }
 
+/** The pill behind the selected adviser; glides between items on change. */
+function SelectionPill({ name, color }: { name: string; color: string }) {
+  return (
+    <ViewTransition name={name} share="indicator" default="none">
+      <span aria-hidden className="absolute inset-0 rounded-[inherit]" style={{ backgroundColor: color }} />
+    </ViewTransition>
+  );
+}
+
 export function AgentRoom() {
-  const [mode, setMode] = useState<Mode>("chat");
-  const [selected, setSelected] = useState<AgentId>("athena");
+  const [mode, setModeState] = useState<Mode>("chat");
+  const [selected, setSelectedState] = useState<AgentId>("athena");
+  // Wrapping changes in startTransition lets React animate them with view transitions.
+  const setMode = (m: Mode) => startTransition(() => setModeState(m));
+  const setSelected = (id: AgentId) => startTransition(() => setSelectedState(id));
   // Chats live here (not inside the chat view) so they survive switching screens.
   const [chats, setChats] = useState<Record<AgentId, ChatMessage[]>>(SAMPLE_CHATS);
   const [consultations, setConsultations] = useState<Consultation[]>([
     { id: "sample", ...SAMPLE_CONSULTATION },
   ]);
-  const [activeConsultation, setActiveConsultation] = useState("sample");
+  const [activeConsultation, setActiveConsultationState] = useState("sample");
+  const setActiveConsultation = (id: string) => startTransition(() => setActiveConsultationState(id));
 
   const startConsultation = (c: Omit<Consultation, "id" | "positions" | "synthesis">) => {
     const id = crypto.randomUUID();
-    setConsultations((prev) => [{ ...c, id, positions: null, synthesis: null }, ...prev]);
-    setActiveConsultation(id);
-    setMode("consultation");
+    startTransition(() => {
+      setConsultations((prev) => [{ ...c, id, positions: null, synthesis: null }, ...prev]);
+      setActiveConsultationState(id);
+      setModeState("consultation");
+    });
   };
 
   const current = consultations.find((c) => c.id === activeConsultation) ?? consultations[0];
@@ -75,7 +92,7 @@ export function AgentRoom() {
         <button
           onClick={() => setMode("consultation")}
           className={cn(
-            "flex shrink-0 items-center gap-3 rounded-[24px] px-4 py-4 text-left transition-colors",
+            "flex shrink-0 items-center gap-3 rounded-[24px] px-4 py-4 text-left transition-[background-color,color] duration-300 ease-[var(--ease-emphasized)]",
             mode === "consultation" ? "bg-foreground text-background" : "bg-surface hover:bg-surface-strong",
           )}
         >
@@ -89,24 +106,33 @@ export function AgentRoom() {
         </button>
 
         {/* Consultation history, shown while in consultation mode */}
-        {mode === "consultation" && (
-          <ul className="hidden space-y-1 px-1 pb-2 lg:block">
-            {consultations.map((c) => (
-              <li key={c.id}>
-                <button
-                  onClick={() => setActiveConsultation(c.id)}
-                  className={cn(
-                    "flex w-full items-start gap-2 rounded-2xl px-3 py-2 text-left text-[13px] leading-snug transition-colors",
-                    c.id === current.id ? "bg-surface font-medium" : "text-muted-foreground hover:bg-surface",
-                  )}
-                >
-                  {c.origin && <AgentMark agent={c.origin.agent} size="sm" className="mt-px size-4" />}
-                  <span className="line-clamp-2">{c.question}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="collapsible hidden lg:grid" data-open={mode === "consultation"}>
+          <div>
+            <ul className="space-y-1 px-1 pb-2 pt-1">
+              {consultations.map((c) => {
+                const active = c.id === current.id;
+                return (
+                  <li key={c.id}>
+                    <button
+                      onClick={() => setActiveConsultation(c.id)}
+                      tabIndex={mode === "consultation" ? 0 : -1}
+                      className={cn(
+                        "relative flex w-full items-start gap-2 rounded-2xl px-3 py-2 text-left text-[13px] leading-snug transition-colors",
+                        active ? "font-medium" : "text-muted-foreground hover:bg-surface",
+                      )}
+                    >
+                      {active && mode === "consultation" && (
+                        <SelectionPill name="consultation-indicator" color="var(--surface)" />
+                      )}
+                      {c.origin && <AgentMark agent={c.origin.agent} size="sm" className="relative mt-px size-4" />}
+                      <span className="relative line-clamp-2">{c.question}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
 
         <div className="hidden h-2 lg:block" />
 
@@ -121,13 +147,16 @@ export function AgentRoom() {
               }}
               aria-current={active ? "true" : undefined}
               className={cn(
-                "flex shrink-0 items-center gap-3 rounded-full py-2 pl-2 pr-5 text-left transition-colors",
+                "group relative flex shrink-0 items-center gap-3 rounded-full py-2 pl-2 pr-5 text-left transition-colors",
                 !active && "hover:bg-surface",
               )}
-              style={active ? { backgroundColor: agentTint(a.id, 18) } : undefined}
             >
-              <AgentMark agent={a.id} />
-              <span>
+              {active && <SelectionPill name="agent-indicator" color={agentTint(a.id, 18)} />}
+              <AgentMark
+                agent={a.id}
+                className="relative transition-transform duration-500 ease-[var(--ease-emphasized)] group-hover:rotate-12"
+              />
+              <span className="relative">
                 <span className="block text-sm font-semibold">{a.name}</span>
                 <span className="block text-xs text-muted-foreground">{a.role}</span>
               </span>
@@ -137,17 +166,21 @@ export function AgentRoom() {
       </nav>
 
       {/* Right: the conversation */}
-      {mode === "chat" ? (
-        <AgentChat
-          key={selected}
-          agentId={selected}
-          messages={chats[selected]}
-          onMessages={(update) => setChats((prev) => ({ ...prev, [selected]: update(prev[selected]) }))}
-          onEscalate={startConsultation}
-        />
-      ) : (
-        <ConsultationView key={current.id} consultation={current} />
-      )}
+      {/* Cross-fades whenever the adviser, view or consultation changes. */}
+      <ViewTransition key={mode === "chat" ? selected : current.id} enter="swap" exit="swap" default="none">
+        <div className="min-w-0">
+          {mode === "chat" ? (
+            <AgentChat
+              agentId={selected}
+              messages={chats[selected]}
+              onMessages={(update) => setChats((prev) => ({ ...prev, [selected]: update(prev[selected]) }))}
+              onEscalate={startConsultation}
+            />
+          ) : (
+            <ConsultationView consultation={current} />
+          )}
+        </div>
+      </ViewTransition>
     </div>
   );
 }
@@ -211,7 +244,7 @@ function AgentChat({
     <div className="flex min-h-[600px] flex-col">
       {/* Header: a large tinted panel with the agent's shape */}
       <div className="relative overflow-hidden rounded-[32px] px-7 py-7" style={{ backgroundColor: agentTint(agentId, 16) }}>
-        <AgentShape agent={agentId} className="absolute -right-8 -top-10 size-44 opacity-90" />
+        <AgentShape agent={agentId} className="animate-shape-in absolute -right-8 -top-10 size-44 opacity-90" />
         <div className="relative max-w-[75%]">
           <p className="text-sm font-medium text-muted-foreground">{agent.role}</p>
           <p className="mt-1 text-4xl font-normal tracking-tight">{agent.name}</p>
@@ -220,13 +253,22 @@ function AgentChat({
       </div>
 
       <div className="flex-1 space-y-5 px-1 py-8">
-        {messages.map((m) =>
+        {messages.map((m, i) =>
           m.from === "user" ? (
-            <div key={m.id} className="flex justify-end">
+            <div
+              key={m.id}
+              className="animate-message flex justify-end"
+              style={{ "--i": i, animationDelay: i >= SAMPLE_COUNT ? "0ms" : undefined } as React.CSSProperties}
+            >
               <p className="max-w-[80%] rounded-[24px] rounded-br-lg bg-surface px-5 py-3 text-[15px]">{m.text}</p>
             </div>
           ) : (
-            <div key={m.id} className="flex items-end gap-3">
+            <div
+              key={m.id}
+              className="animate-message flex items-end gap-3"
+              // A reply that arrives straight after your message lands a beat later.
+              style={{ "--i": i, animationDelay: i >= SAMPLE_COUNT ? "180ms" : undefined } as React.CSSProperties}
+            >
               <AgentMark agent={m.from} size="sm" className="mb-1" />
               <p
                 className="max-w-[85%] rounded-[24px] rounded-bl-lg px-5 py-3 text-[15px] leading-relaxed"
@@ -241,7 +283,7 @@ function AgentChat({
 
       {escalation ? (
         /* Review the brief before it goes to all five */
-        <Card className="p-6">
+        <Card className="animate-scale-in p-6">
           <div className="flex items-center gap-3">
             <FiveShapes />
             <div>
@@ -297,7 +339,7 @@ function AgentChat({
       ) : (
         <>
           {canEscalate && (
-            <div className="mb-3 flex justify-end">
+            <div className="animate-rise-in mb-3 flex justify-end">
               <button
                 onClick={() => setEscalation(draftBrief(agentId, messages))}
                 className="inline-flex items-center gap-2 rounded-full bg-surface py-2 pl-3 pr-4 text-[13px] font-medium transition-colors hover:bg-surface-strong"
@@ -395,9 +437,11 @@ function ConsultationView({ consultation: c }: { consultation: Consultation }) {
             <span className="text-sm font-semibold">Summary sent to the advisers</span>
             <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", briefOpen && "rotate-180")} />
           </button>
-          {briefOpen && (
-            <p className="mt-3 whitespace-pre-line text-[14px] leading-relaxed text-muted-foreground">{c.origin.brief}</p>
-          )}
+          <div className="collapsible" data-open={briefOpen}>
+            <div>
+              <p className="whitespace-pre-line pt-3 text-[14px] leading-relaxed text-muted-foreground">{c.origin.brief}</p>
+            </div>
+          </div>
         </Card>
       )}
 
@@ -408,7 +452,7 @@ function ConsultationView({ consultation: c }: { consultation: Consultation }) {
       )}
 
       {c.synthesis && (
-        <Card className="p-7">
+        <Card className="animate-stagger p-7" style={{ "--i": 5 } as React.CSSProperties}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm font-semibold">Synthesis</p>
             <Badge tone="raised">{c.synthesis.confidence} confidence</Badge>
@@ -423,8 +467,8 @@ function ConsultationView({ consultation: c }: { consultation: Consultation }) {
 
           <div className="mt-7 flex flex-wrap items-center gap-3">
             {decided ? (
-              <p className="flex items-center gap-2 text-sm font-medium text-positive">
-                <Check className="size-4" /> Decision recorded in Knowledge (prototype)
+              <p className="animate-scale-in flex items-center gap-2 text-sm font-medium text-positive">
+                <Check className="animate-pop size-4" /> Decision recorded in Knowledge (prototype)
               </p>
             ) : (
               <>
@@ -446,10 +490,14 @@ function Positions({ positions }: { positions: Position[] }) {
         Each adviser answered without seeing the others. Challenges come from the cross-examination round.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
-        {positions.map((p) => {
+        {positions.map((p, i) => {
           const a = getAgent(p.agent);
           return (
-            <article key={p.agent} className="flex flex-col rounded-[28px] p-6" style={{ backgroundColor: agentTint(p.agent, 12) }}>
+            <article
+              key={p.agent}
+              className="animate-stagger flex flex-col rounded-[28px] p-6"
+              style={{ backgroundColor: agentTint(p.agent, 12), "--i": i } as React.CSSProperties}
+            >
               <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-3">
                   <AgentMark agent={p.agent} />
@@ -488,8 +536,12 @@ function PendingPositions({ originAgent }: { originAgent?: AgentId }) {
         Prototype: the advisers aren&apos;t connected yet. Their independent positions will appear here (milestone 5).
       </p>
       <div className="grid gap-3 md:grid-cols-2">
-        {AGENTS.map((a) => (
-          <article key={a.id} className="rounded-[28px] p-6" style={{ backgroundColor: agentTint(a.id, 8) }}>
+        {AGENTS.map((a, i) => (
+          <article
+            key={a.id}
+            className="animate-stagger rounded-[28px] p-6"
+            style={{ backgroundColor: agentTint(a.id, 8), "--i": i } as React.CSSProperties}
+          >
             <div className="flex items-center gap-3">
               <AgentMark agent={a.id} className="animate-pulse" />
               <span>

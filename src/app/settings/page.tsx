@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AgentMark } from "@/components/agent-mark";
+import { PageTransition } from "@/components/page-transition";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui";
 import { AGENTS, agentTint } from "@/lib/agents";
 import { BUSINESS } from "@/lib/sample-data";
@@ -15,7 +16,7 @@ const INTEGRATIONS = [
 
 export default function SettingsPage() {
   return (
-    <>
+    <PageTransition>
       <PageHeader title="Settings" description="Business information, advisers, permissions and integrations." />
 
       <div className="space-y-3">
@@ -92,6 +93,6 @@ export default function SettingsPage() {
           </ul>
         </Card>
       </div>
-    </>
+    </PageTransition>
   );
 }

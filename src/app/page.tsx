@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { AgentMark, AgentShape } from "@/components/agent-mark";
+import { PageTransition } from "@/components/page-transition";
 import { PriorityList } from "@/components/priority-list";
 import { Card, CardHeader, Progress, SampleDataNotice } from "@/components/ui";
 import { AGENTS, agentTint } from "@/lib/agents";
@@ -37,7 +38,7 @@ export default function DashboardPage() {
   );
 
   return (
-    <>
+    <PageTransition>
       {/* Greeting */}
       <section className="mb-12 flex items-center justify-between gap-8">
         <div>
@@ -65,14 +66,14 @@ export default function DashboardPage() {
 
       {/* The five advisers */}
       <section aria-label="Advisers" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {AGENTS.map((a) => {
+        {AGENTS.map((a, i) => {
           const latest = latestByAgent[a.id];
           return (
             <Link
               key={a.id}
               href="/agent-room"
-              className="group flex flex-col rounded-[28px] p-5 transition-transform hover:-translate-y-0.5"
-              style={{ backgroundColor: agentTint(a.id) }}
+              className="animate-stagger group flex flex-col rounded-[28px] p-5 transition-[transform,box-shadow] duration-300 ease-[var(--ease-emphasized)] hover:-translate-y-1 hover:shadow-[0_12px_32px_-16px_rgba(0,0,0,0.25)]"
+              style={{ backgroundColor: agentTint(a.id), "--i": i } as React.CSSProperties}
             >
               <AgentMark agent={a.id} size="lg" className="transition-transform duration-500 group-hover:rotate-12" />
               <p className="mt-5 text-base font-semibold">{a.name}</p>
@@ -88,7 +89,7 @@ export default function DashboardPage() {
         })}
       </section>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="animate-stagger mt-6 grid gap-6 lg:grid-cols-2" style={{ "--i": 5 } as React.CSSProperties}>
         <Card>
           <CardHeader title="Today" description="Three priorities" />
           <PriorityList initial={PRIORITIES} />
@@ -121,6 +122,6 @@ export default function DashboardPage() {
       </div>
 
       <SampleDataNotice />
-    </>
+    </PageTransition>
   );
 }

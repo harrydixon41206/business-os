@@ -1,5 +1,6 @@
 "use client";
 
+import { ViewTransition } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -29,13 +30,30 @@ function useIsActive() {
   return (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 }
 
+/**
+ * The highlighted pill behind the active link. Because it keeps the same
+ * view-transition name, it glides from the old link to the new one.
+ */
+function Indicator({ name }: { name: string }) {
+  return (
+    <ViewTransition name={name} share="indicator" default="none">
+      <span aria-hidden className="absolute inset-0 rounded-full bg-surface-strong" />
+    </ViewTransition>
+  );
+}
+
 /** The logo: the five agent shapes, overlapping. */
 function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-3" aria-label="Business OS home">
+    <Link href="/" className="group flex items-center gap-3" aria-label="Business OS home">
       <span className="relative flex h-6 w-[58px]">
         {AGENTS.map((a, i) => (
-          <AgentShape key={a.id} agent={a.id} className="absolute size-6" style={{ left: i * 8.5 }} />
+          <AgentShape
+            key={a.id}
+            agent={a.id}
+            className="absolute size-6 transition-transform duration-500 ease-[var(--ease-emphasized)] group-hover:-translate-y-0.5 group-hover:rotate-12"
+            style={{ left: i * 8.5, transitionDelay: `${i * 40}ms` }}
+          />
         ))}
       </span>
       <span className="text-[15px] font-semibold tracking-tight">Business OS</span>
@@ -63,14 +81,13 @@ export function AppSidebar() {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-12 items-center gap-3.5 rounded-full px-4 text-[15px] transition-colors",
-                  active
-                    ? "bg-surface-strong font-semibold text-foreground"
-                    : "text-muted-foreground hover:bg-surface hover:text-foreground",
+                  "relative flex h-12 items-center gap-3.5 rounded-full px-4 text-[15px] transition-colors duration-200",
+                  active ? "font-semibold text-foreground" : "text-muted-foreground hover:bg-surface hover:text-foreground",
                 )}
               >
-                <Icon className="size-[18px]" strokeWidth={active ? 2.25 : 1.75} />
-                {label}
+                {active && <Indicator name="nav-indicator" />}
+                <Icon className="relative size-[18px]" strokeWidth={active ? 2.25 : 1.75} />
+                <span className="relative">{label}</span>
               </Link>
             );
           })}
@@ -87,18 +104,23 @@ export function AppSidebar() {
           <ThemeToggle />
         </div>
         <nav className="flex gap-1.5 overflow-x-auto px-4 pb-3" aria-label="Main">
-          {NAV.map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              className={cn(
-                "shrink-0 rounded-full px-3.5 py-2 text-[13px]",
-                isActive(href) ? "bg-surface-strong font-semibold text-foreground" : "bg-surface text-muted-foreground",
-              )}
-            >
-              {label}
-            </Link>
-          ))}
+          {NAV.map(({ href, label }) => {
+            const active = isActive(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "relative shrink-0 rounded-full px-3.5 py-2 text-[13px]",
+                  active ? "font-semibold text-foreground" : "bg-surface text-muted-foreground",
+                )}
+              >
+                {active && <Indicator name="nav-indicator-mobile" />}
+                <span className="relative">{label}</span>
+              </Link>
+            );
+          })}
         </nav>
       </div>
     </>

@@ -21,14 +21,19 @@ export function PriorityList({ initial }: { initial: Priority[] }) {
             onClick={() => toggle(p.id)}
             aria-label={p.done ? `Mark "${p.title}" as not done` : `Mark "${p.title}" as done`}
             className={cn(
-              "flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-all active:scale-90",
+              "flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-[background-color,border-color,transform] duration-200 ease-[var(--ease-emphasized)] active:scale-90",
               p.done ? "border-foreground bg-foreground text-background" : "border-subtle-foreground hover:border-foreground",
             )}
           >
-            {p.done && <Check className="size-3.5" strokeWidth={3} />}
+            {p.done && <Check className="animate-pop size-3.5" strokeWidth={3} />}
           </button>
           <div className="min-w-0 flex-1">
-            <p className={cn("text-[15px] font-medium transition-colors", p.done && "text-subtle-foreground line-through")}>
+            <p
+              className={cn(
+                "text-[15px] font-medium transition-colors duration-300",
+                p.done && "text-subtle-foreground line-through",
+              )}
+            >
               {p.title}
             </p>
             <p className="mt-0.5 text-[13px] text-muted-foreground">{p.context}</p>

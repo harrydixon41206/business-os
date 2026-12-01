@@ -175,6 +175,7 @@ Later candidates: cover letters, live job matching, application tracking, interv
 | 2026-12-01 | Agent colours (checked for colour-blind separation): Athena blue, Hephaestus orange, Hermes aqua, Apollo yellow, Ares red |
 | 2026-12-01 | Agent shapes (identity never relies on colour alone): Athena clover, Hephaestus rounded square, Hermes coin (circle), Apollo sun, Ares rounded triangle. Two-letter Greek monograms inside (ΑΘ, ΗΦ, ΕΡ, ΑΠ, ΑΡ) |
 | 2026-12-01 | Light and dark themes, following the system setting by default, with a manual toggle |
+| 2026-12-01 | Motion: React View Transitions (built into Next.js 16.4, no animation library) for page changes, gliding selection pills, content cross-fades and card reflow; CSS keyframes for entrances, staggers, ticks and progress fills; a circular reveal for theme changes. Material timing: exits fast (~140ms), entrances gentle (~260–380ms). Everything is disabled under "reduce motion" |
 | 2026-12-01 | "Ask all five about this" escalation from one-to-one chats: AI summary, reviewed and edited by the user, then a consultation. The idea is anonymised in the brief |
 | 2026-12-01 | Next.js 16.4 (Turbopack, Cache Components on), Tailwind 4, next-themes, lucide-react. Simple UI primitives hand-written for now; shadcn/ui components to be added when richer ones are needed |
 | 2026-12-01 | Milestone 1 (UI prototype) built: all six sections with sample data. Typecheck, lint and production build pass |
