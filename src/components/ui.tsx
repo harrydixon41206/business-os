@@ -119,10 +119,11 @@ export function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h2 className="mb-4 mt-14 text-2xl font-normal tracking-tight">{children}</h2>;
 }
 
-export function SampleDataNotice() {
+/** A quiet footnote saying which parts of a page are still sample data. */
+export function SampleDataNotice({ children }: { children?: React.ReactNode }) {
   return (
     <p className="mt-16 text-center text-xs text-subtle-foreground">
-      Prototype: everything on this page is sample data.
+      {children ?? "Prototype: everything on this page is sample data."}
     </p>
   );
 }

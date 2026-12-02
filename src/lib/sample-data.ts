@@ -1,67 +1,10 @@
 /**
  * SAMPLE DATA for the UI prototype.
- * Everything here is illustrative and will be replaced by real data from the
- * database in milestone 2. It is themed on the Career Platform so the screens
- * feel realistic.
+ * The parts of the app not yet backed by the database (adviser activity, chats,
+ * consultations, documents, metrics) still use this illustrative data. Each
+ * piece is removed as the real feature replaces it.
  */
 import type { AgentId } from "./agents";
-
-export const BUSINESS = {
-  owner: "Harry",
-  name: "Career Platform",
-  stage: "Pre-launch",
-  oneLiner: "AI-powered career development for 18–24-year-olds in the UK.",
-  target: "£2,000 monthly operating profit",
-  today: "Tuesday 1 December",
-};
-
-export interface Priority {
-  id: string;
-  title: string;
-  context: string;
-  agent: AgentId;
-  done: boolean;
-}
-
-export const PRIORITIES: Priority[] = [
-  { id: "p1", title: "Decide launch pricing for the B2C plan", context: "Consultation in progress", agent: "hermes", done: false },
-  { id: "p2", title: "Draft the waitlist landing page copy", context: "Launch website · due Friday", agent: "apollo", done: false },
-  { id: "p3", title: "List the evidence sources for career recommendations", context: "Career discovery · research", agent: "athena", done: true },
-];
-
-export interface Objective {
-  id: string;
-  title: string;
-  measure: string;
-  progress: number; // 0–100
-  due: string;
-}
-
-export const OBJECTIVES: Objective[] = [
-  { id: "o1", title: "Validate demand before building", measure: "250 waitlist sign-ups", progress: 34, due: "Feb 2027" },
-  { id: "o2", title: "Launch the first paid version", measure: "Career discovery, CV tailoring, job ideas", progress: 12, due: "Apr 2027" },
-  { id: "o3", title: "Reach a sustainable profit", measure: "£2,000 monthly operating profit", progress: 0, due: "2028" },
-];
-
-export type TaskStatus = "todo" | "in-progress" | "done";
-
-export interface Task {
-  id: string;
-  title: string;
-  project: string;
-  due: string;
-  status: TaskStatus;
-  proposedBy?: AgentId;
-}
-
-export const TASKS: Task[] = [
-  { id: "t1", title: "Register with the ICO", project: "Compliance foundations", due: "5 Dec", status: "todo", proposedBy: "hephaestus" },
-  { id: "t2", title: "Write a first privacy notice for 18–24s", project: "Compliance foundations", due: "12 Dec", status: "todo" },
-  { id: "t3", title: "Interview five recent graduates about job hunting", project: "Customer discovery", due: "9 Dec", status: "in-progress", proposedBy: "apollo" },
-  { id: "t4", title: "Model three pricing scenarios", project: "Pricing", due: "4 Dec", status: "in-progress", proposedBy: "hermes" },
-  { id: "t5", title: "Review competitor CV tools", project: "Customer discovery", due: "2 Dec", status: "done", proposedBy: "ares" },
-  { id: "t6", title: "Choose a domain name", project: "Launch website", due: "3 Dec", status: "done" },
-];
 
 export interface Activity {
   id: string;
@@ -79,76 +22,6 @@ export const ACTIVITY: Activity[] = [
   { id: "a5", agent: "athena", action: "summarised", subject: "competitor positioning", when: "Mon" },
 ];
 
-export interface Project {
-  id: string;
-  name: string;
-  description: string;
-  status: "Active" | "Planned" | "Complete";
-  progress: number;
-  due: string;
-  lead: AgentId;
-  milestones: { title: string; done: boolean }[];
-}
-
-export const PROJECTS: Project[] = [
-  {
-    id: "pr1",
-    name: "Customer discovery",
-    description: "Understand how 18–24-year-olds look for careers and jobs today.",
-    status: "Active",
-    progress: 55,
-    due: "20 Dec",
-    lead: "apollo",
-    milestones: [
-      { title: "Competitor review", done: true },
-      { title: "Five interviews", done: false },
-      { title: "Insights summary", done: false },
-    ],
-  },
-  {
-    id: "pr2",
-    name: "Pricing",
-    description: "Set a launch price that reaches the profit target with realistic churn.",
-    status: "Active",
-    progress: 40,
-    due: "15 Dec",
-    lead: "hermes",
-    milestones: [
-      { title: "Cost model", done: true },
-      { title: "Scenario modelling", done: false },
-      { title: "Decision", done: false },
-    ],
-  },
-  {
-    id: "pr3",
-    name: "Compliance foundations",
-    description: "ICO registration, privacy notice and a data protection impact assessment.",
-    status: "Active",
-    progress: 10,
-    due: "Jan 2027",
-    lead: "hephaestus",
-    milestones: [
-      { title: "ICO registration", done: false },
-      { title: "Privacy notice", done: false },
-      { title: "DPIA", done: false },
-    ],
-  },
-  {
-    id: "pr4",
-    name: "Launch website",
-    description: "A waitlist landing page to test messaging and demand.",
-    status: "Planned",
-    progress: 5,
-    due: "Feb 2027",
-    lead: "apollo",
-    milestones: [
-      { title: "Domain", done: true },
-      { title: "Copy", done: false },
-      { title: "Build and launch", done: false },
-    ],
-  },
-];
-
 export type KnowledgeKind = "Document" | "Research" | "Meeting" | "Decision";
 
 export interface KnowledgeItem {
@@ -162,8 +35,6 @@ export interface KnowledgeItem {
 
 export const KNOWLEDGE: KnowledgeItem[] = [
   { id: "k1", title: "Project context", kind: "Document", excerpt: "Vision, decisions and open questions for Business OS and the Career Platform.", updated: "Today", tags: ["foundations"] },
-  { id: "k2", title: "Lead with B2C before institutions", kind: "Decision", excerpt: "Establish an individual customer base before approaching schools and universities.", updated: "Today", tags: ["strategy"] },
-  { id: "k3", title: "Initial audience: ages 18–24", kind: "Decision", excerpt: "Defer under-18s to avoid children's-privacy complexity at launch.", updated: "Today", tags: ["strategy", "compliance"] },
   { id: "k4", title: "Competitor review: CV tools", kind: "Research", excerpt: "Most tools stop at a one-off CV. Few offer ongoing career guidance.", updated: "Yesterday", tags: ["market"] },
   { id: "k5", title: "Pricing consultation notes", kind: "Meeting", excerpt: "All five advisers on launch pricing; ARES dissent recorded.", updated: "Yesterday", tags: ["pricing"] },
   { id: "k6", title: "UK labour market data sources", kind: "Research", excerpt: "Candidate sources for evidence-based recommendations; licences to verify.", updated: "Mon", tags: ["evidence"] },

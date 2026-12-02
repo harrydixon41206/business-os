@@ -173,6 +173,11 @@ body {
   animation: rise-in 420ms var(--ease-out) both;
 }
 
+/* Content that appears in place, e.g. text filled in once the browser knows the time. */
+.animate-fade-in {
+  animation: fade-in var(--duration-enter) var(--ease-out) both;
+}
+
 /* Items that arrive one after another. Set --i on each item for the stagger. */
 .animate-stagger {
   animation: rise-in 420ms var(--ease-out) both;

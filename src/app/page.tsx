@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { AgentMark, AgentShape } from "@/components/agent-mark";
+import { Greeting } from "@/components/greeting";
 import { PageTransition } from "@/components/page-transition";
 import { PriorityList } from "@/components/priority-list";
 import { Card, CardHeader, Progress, SampleDataNotice } from "@/components/ui";
 import { AGENTS, agentTint } from "@/lib/agents";
-import { ACTIVITY, BUSINESS, OBJECTIVES, PRIORITIES, TASKS } from "@/lib/sample-data";
+import { formatDay, getObjectives, getProfile, getTasks } from "@/lib/data";
+import { ACTIVITY } from "@/lib/sample-data";
 
 /** Decorative composition of the five shapes, Pixel-wallpaper style. */
 function HeroShapes() {
@@ -31,8 +33,10 @@ function HeroShapes() {
   );
 }
 
-export default function DashboardPage() {
-  const openTasks = TASKS.filter((t) => t.status !== "done").length;
+export default async function DashboardPage() {
+  const [profile, objectives, tasks] = await Promise.all([getProfile(), getObjectives(), getTasks()]);
+  const openTasks = tasks.filter((t) => t.status !== "done").length;
+  const priorities = tasks.filter((t) => t.priority);
   const latestByAgent = Object.fromEntries(
     AGENTS.map((a) => [a.id, ACTIVITY.find((x) => x.agent === a.id)]),
   );
@@ -42,16 +46,13 @@ export default function DashboardPage() {
       {/* Greeting */}
       <section className="mb-12 flex items-center justify-between gap-8">
         <div>
-          <p className="text-[15px] text-muted-foreground">{BUSINESS.today}</p>
-          <h1 className="mt-2 text-5xl font-normal tracking-tight md:text-6xl">
-            Good morning, {BUSINESS.owner}.
-          </h1>
+          <Greeting name={profile.owner_name} />
           <div className="mt-6 flex flex-wrap gap-2">
             <Link
               href="/projects"
               className="rounded-full bg-surface px-4 py-2 text-sm transition-colors hover:bg-surface-strong"
             >
-              {openTasks} open tasks
+              {openTasks} open task{openTasks === 1 ? "" : "s"}
             </Link>
             <Link
               href="/agent-room"
@@ -91,8 +92,11 @@ export default function DashboardPage() {
 
       <div className="animate-stagger mt-6 grid gap-6 lg:grid-cols-2" style={{ "--i": 5 } as React.CSSProperties}>
         <Card>
-          <CardHeader title="Today" description="Three priorities" />
-          <PriorityList initial={PRIORITIES} />
+          <CardHeader
+            title="Today"
+            description={`${priorities.length} priorit${priorities.length === 1 ? "y" : "ies"}`}
+          />
+          <PriorityList tasks={priorities} />
         </Card>
 
         <Card>
@@ -105,14 +109,15 @@ export default function DashboardPage() {
             }
           />
           <ul className="space-y-2 px-3 pb-3">
-            {OBJECTIVES.map((o) => (
+            {objectives.map((o) => (
               <li key={o.id} className="rounded-[20px] bg-surface-raised px-4 py-4">
                 <div className="flex items-baseline justify-between gap-4">
                   <p className="text-[15px] font-medium">{o.title}</p>
                   <span className="text-sm tabular-nums text-muted-foreground">{o.progress}%</span>
                 </div>
                 <p className="mb-3 mt-0.5 text-[13px] text-muted-foreground">
-                  {o.measure} · by {o.due}
+                  {o.measure}
+                  {o.due && ` · by ${formatDay(o.due)}`}
                 </p>
                 <Progress value={o.progress} />
               </li>
@@ -121,7 +126,7 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <SampleDataNotice />
+      <SampleDataNotice>Adviser activity and consultations are sample data until the advisers are connected.</SampleDataNotice>
     </PageTransition>
   );
 }

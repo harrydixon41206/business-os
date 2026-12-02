@@ -3,7 +3,7 @@ import { AgentMark } from "@/components/agent-mark";
 import { PageTransition } from "@/components/page-transition";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui";
 import { AGENTS, agentTint } from "@/lib/agents";
-import { BUSINESS } from "@/lib/sample-data";
+import { getProfile } from "@/lib/data";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -14,7 +14,9 @@ const INTEGRATIONS = [
   { name: "Stripe", purpose: "Subscription revenue for the Career Platform", milestone: "Later" },
 ];
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  const profile = await getProfile();
+
   return (
     <PageTransition>
       <PageHeader title="Settings" description="Business information, advisers, permissions and integrations." />
@@ -24,10 +26,10 @@ export default function SettingsPage() {
           <CardHeader title="Business information" description="Shared with every adviser as context" />
           <dl className="grid gap-2 px-3 pb-3 sm:grid-cols-2">
             {[
-              ["Business", BUSINESS.name],
-              ["Stage", BUSINESS.stage],
-              ["Description", BUSINESS.oneLiner],
-              ["Goal", BUSINESS.target],
+              ["Business", profile.business_name],
+              ["Stage", profile.stage],
+              ["Description", profile.one_liner],
+              ["Goal", profile.goal],
             ].map(([label, value]) => (
               <div key={label} className="rounded-[20px] bg-surface-raised px-4 py-3.5">
                 <dt className="text-xs text-subtle-foreground">{label}</dt>

@@ -1,7 +1,7 @@
 # Project Context
 
 > The single source of truth for what we are building, what has been decided, and what is still open.
-> Update it whenever a decision is made. Last updated: **2026-12-01**.
+> Update it whenever a decision is made. Last updated: **2026-12-02**.
 
 ---
 
@@ -179,6 +179,13 @@ Later candidates: cover letters, live job matching, application tracking, interv
 | 2026-12-01 | "Ask all five about this" escalation from one-to-one chats: AI summary, reviewed and edited by the user, then a consultation. The idea is anonymised in the brief |
 | 2026-12-01 | Next.js 16.4 (Turbopack, Cache Components on), Tailwind 4, next-themes, lucide-react. Simple UI primitives hand-written for now; shadcn/ui components to be added when richer ones are needed |
 | 2026-12-01 | Milestone 1 (UI prototype) built: all six sections with sample data. Typecheck, lint and production build pass |
+| 2026-12-02 | Dashboard date and greeting now come from the viewer's own clock (no longer hard-coded) |
+| 2026-12-02 | Use Business OS to help build Business OS: do milestones 2 (data) and 3 (first live agent) next, then use it to plan the build |
+| 2026-12-02 | ATHENA is the first live agent, as originally planned |
+| 2026-12-02 | Business OS runs on the laptop only at first. Going online (Vercel, phone access) comes later, and sign-in must be in place before then |
+| 2026-12-02 | While laptop-only, skip sign-in; add it before going online. Still use Supabase for data, to avoid a migration later |
+| 2026-12-02 | Anthropic API spending limit: £5/month to start |
+| 2026-12-02 | Milestone 2, first part, done: Supabase (London region) holds the business profile, objectives, projects, milestones, tasks and decisions, seeded from this file. Data is read only on the server with the secret key; tables have RLS on with no policies, so the public key has no access. Setup SQL is in `supabase/` |
 
 ---
 
@@ -188,7 +195,7 @@ Later candidates: cover letters, live job matching, application tracking, interv
 - Feedback on the UI prototype: layout, density and wording.
 - Git identity (name and email) for commits; GitHub account.
 - Will anyone else ever use Business OS? (Assumed: founder only.)
-- Monthly budget for AI and hosting.
+- Monthly budget for AI and hosting beyond the initial £5/month API limit.
 - Should agents be able to search the web?
 - Confirm the consultation protocol and the "agents propose, user approves" rule.
 - When should Career Platform development begin relative to Business OS milestones?
