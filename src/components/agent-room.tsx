@@ -3,13 +3,7 @@
 import { startTransition, useRef, useState, ViewTransition } from "react";
 import { ArrowUp, Check, ChevronDown, Plus, Sparkles } from "lucide-react";
 import { AGENTS, agentTint, getAgent, type AgentId } from "@/lib/agents";
-import {
-  SAMPLE_CHATS,
-  SAMPLE_CONSULTATION,
-  type ChatMessage,
-  type Position,
-  type Synthesis,
-} from "@/lib/sample-data";
+import { SAMPLE_CONSULTATION, type Position, type Synthesis } from "@/lib/sample-data";
 import type { Conversation } from "@/lib/conversations";
 import { AgentMark, AgentShape } from "./agent-mark";
 import { Badge, Button, Card } from "./ui";
@@ -26,29 +20,35 @@ interface Consultation {
   synthesis: Synthesis | null;
 }
 
-const PROTOTYPE_PREFIX = "(Prototype)";
-/** Messages beyond the sample ones were typed in this session. */
-const SAMPLE_COUNT = 2;
+/** A chat message, with the cost of the reply when it came from an adviser. */
+interface ChatEntry {
+  id: string;
+  from: "user" | AgentId;
+  text: string;
+  costUsd?: number | null;
+}
 
-/** A chat message, with the cost of the reply when it came from a live adviser. */
-type ChatEntry = ChatMessage & { costUsd?: number | null };
-
-/** State of a conversation with a live adviser (Athena). */
-interface LiveChat {
+/** One adviser's current conversation. */
+interface Chat {
   conversationId: string | null;
   messages: ChatEntry[];
+  /** How many messages were loaded from the database (they animate in as a group). */
+  loadedCount: number;
   costUsd: number;
   pending: boolean;
   error: string | null;
 }
 
-/** The handlers a live chat passes to the chat view. */
-interface LiveControls {
-  onSend: (text: string) => void;
-  onNewConversation: () => void;
-  pending: boolean;
-  error: string | null;
-  costUsd: number;
+const EMPTY_CHAT: Chat = { conversationId: null, messages: [], loadedCount: 0, costUsd: 0, pending: false, error: null };
+
+function fromSaved(agent: AgentId, saved: Conversation | null): Chat {
+  const messages = (saved?.messages ?? []).map((m) => ({
+    id: m.id,
+    from: m.role === "user" ? ("user" as const) : agent,
+    text: m.content,
+    costUsd: m.cost_usd,
+  }));
+  return { ...EMPTY_CHAT, conversationId: saved?.id ?? null, messages, loadedCount: messages.length, costUsd: saved?.costUsd ?? 0 };
 }
 
 function formatUSD(n: number) {
@@ -86,14 +86,12 @@ function SelectionPill({ name, color }: { name: string; color: string }) {
   );
 }
 
-export function AgentRoom({ athena }: { athena: Conversation | null }) {
+export function AgentRoom({ saved }: { saved: Record<AgentId, Conversation | null> }) {
   const [mode, setModeState] = useState<Mode>("chat");
   const [selected, setSelectedState] = useState<AgentId>("athena");
   // Wrapping changes in startTransition lets React animate them with view transitions.
   const setMode = (m: Mode) => startTransition(() => setModeState(m));
   const setSelected = (id: AgentId) => startTransition(() => setSelectedState(id));
-  // Chats live here (not inside the chat view) so they survive switching screens.
-  const [chats, setChats] = useState<Record<AgentId, ChatMessage[]>>(SAMPLE_CHATS);
   const [consultations, setConsultations] = useState<Consultation[]>([
     { id: "sample", ...SAMPLE_CONSULTATION },
   ]);
@@ -111,43 +109,40 @@ export function AgentRoom({ athena }: { athena: Conversation | null }) {
 
   const current = consultations.find((c) => c.id === activeConsultation) ?? consultations[0];
 
-  /* ---- Athena: live, saved conversation ---- */
-  const [live, setLive] = useState<LiveChat>({
-    conversationId: athena?.id ?? null,
-    messages: (athena?.messages ?? []).map((m) => ({
-      id: m.id,
-      from: m.role === "user" ? "user" : "athena",
-      text: m.content,
-      costUsd: m.cost_usd,
-    })),
-    costUsd: athena?.costUsd ?? 0,
-    pending: false,
-    error: null,
-  });
-  // A ref, so a message sent straight after a new conversation starts uses its id.
-  const conversationRef = useRef(live.conversationId);
+  /* ---- One saved conversation per adviser ---- */
+  // Chats live here (not inside the chat view) so they survive switching between advisers.
+  const [chats, setChats] = useState(
+    () => Object.fromEntries(AGENTS.map((a) => [a.id, fromSaved(a.id, saved[a.id])])) as Record<AgentId, Chat>,
+  );
+  // Refs, so a message sent straight after a new conversation starts uses its id.
+  const conversationIds = useRef(
+    Object.fromEntries(AGENTS.map((a) => [a.id, saved[a.id]?.id ?? null])) as Record<AgentId, string | null>,
+  );
+  const updateChat = (agent: AgentId, change: (c: Chat) => Chat) =>
+    setChats((prev) => ({ ...prev, [agent]: change(prev[agent]) }));
 
-  const sendToAthena = async (text: string) => {
+  const send = async (agent: AgentId, text: string) => {
+    const name = getAgent(agent).name;
     const replyId = crypto.randomUUID();
     const updateReply = (change: (m: ChatEntry) => ChatEntry) =>
-      setLive((s) => ({ ...s, messages: s.messages.map((m) => (m.id === replyId ? change(m) : m)) }));
+      updateChat(agent, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === replyId ? change(m) : m)) }));
 
-    setLive((s) => ({
-      ...s,
+    updateChat(agent, (c) => ({
+      ...c,
       pending: true,
       error: null,
-      messages: [...s.messages, { id: crypto.randomUUID(), from: "user", text }, { id: replyId, from: "athena", text: "" }],
+      messages: [...c.messages, { id: crypto.randomUUID(), from: "user", text }, { id: replyId, from: agent, text: "" }],
     }));
 
     try {
-      const res = await fetch("/api/advisers/athena/chat", {
+      const res = await fetch(`/api/advisers/${agent}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: conversationRef.current, message: text }),
+        body: JSON.stringify({ conversationId: conversationIds.current[agent], message: text }),
       });
       if (!res.ok || !res.body) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? "Couldn't reach Athena. Is the app still running?");
+        throw new Error(body?.error ?? `Couldn't reach ${name}. Is the app still running?`);
       }
 
       // The reply arrives as one JSON event per line.
@@ -163,33 +158,33 @@ export function AgentRoom({ athena }: { athena: Conversation | null }) {
           if (!line) continue;
           const event = JSON.parse(line);
           if (event.type === "conversation") {
-            conversationRef.current = event.id;
-            setLive((s) => ({ ...s, conversationId: event.id }));
+            conversationIds.current[agent] = event.id;
+            updateChat(agent, (c) => ({ ...c, conversationId: event.id }));
           } else if (event.type === "text") {
             updateReply((m) => ({ ...m, text: m.text + event.text }));
           } else if (event.type === "done") {
             updateReply((m) => ({ ...m, costUsd: event.costUsd }));
-            setLive((s) => ({ ...s, costUsd: s.costUsd + event.costUsd }));
+            updateChat(agent, (c) => ({ ...c, costUsd: c.costUsd + event.costUsd }));
           } else if (event.type === "error") {
             throw new Error(event.message);
           }
         }
       }
     } catch (err) {
-      setLive((s) => ({
-        ...s,
+      updateChat(agent, (c) => ({
+        ...c,
         error: err instanceof Error ? err.message : "Something went wrong.",
         // Drop the reply bubble if nothing arrived.
-        messages: s.messages.filter((m) => m.id !== replyId || m.text),
+        messages: c.messages.filter((m) => m.id !== replyId || m.text),
       }));
     } finally {
-      setLive((s) => ({ ...s, pending: false }));
+      updateChat(agent, (c) => ({ ...c, pending: false }));
     }
   };
 
-  const newAthenaConversation = () => {
-    conversationRef.current = null;
-    setLive({ conversationId: null, messages: [], costUsd: 0, pending: false, error: null });
+  const newConversation = (agent: AgentId) => {
+    conversationIds.current[agent] = null;
+    updateChat(agent, () => EMPTY_CHAT);
   };
 
   return (
@@ -265,7 +260,9 @@ export function AgentRoom({ athena }: { athena: Conversation | null }) {
               />
               <span className="relative">
                 <span className="block text-sm font-semibold">{a.name}</span>
-                <span className="block text-xs text-muted-foreground">{a.role}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {chats[a.id].pending ? "Replying…" : a.role}
+                </span>
               </span>
             </button>
           );
@@ -279,20 +276,10 @@ export function AgentRoom({ athena }: { athena: Conversation | null }) {
           {mode === "chat" ? (
             <AgentChat
               agentId={selected}
-              messages={selected === "athena" ? live.messages : chats[selected]}
-              onMessages={(update) => setChats((prev) => ({ ...prev, [selected]: update(prev[selected]) }))}
+              chat={chats[selected]}
+              onSend={(text) => send(selected, text)}
+              onNewConversation={() => newConversation(selected)}
               onEscalate={startConsultation}
-              live={
-                selected === "athena"
-                  ? {
-                      onSend: sendToAthena,
-                      onNewConversation: newAthenaConversation,
-                      pending: live.pending,
-                      error: live.error,
-                      costUsd: live.costUsd,
-                    }
-                  : undefined
-              }
             />
           ) : (
             <ConsultationView consultation={current} />
@@ -310,8 +297,8 @@ export function AgentRoom({ athena }: { athena: Conversation | null }) {
  * (e.g. Claude Haiku) writes this brief from the whole conversation.
  * The idea is presented neutrally so the other advisers judge it on its merits.
  */
-function draftBrief(agentId: AgentId, messages: ChatMessage[]) {
-  const agentMsgs = messages.filter((m) => m.from === agentId && !m.text.startsWith(PROTOTYPE_PREFIX));
+function draftBrief(agentId: AgentId, messages: ChatEntry[]) {
+  const agentMsgs = messages.filter((m) => m.from === agentId && m.text);
   const userMsgs = messages.filter((m) => m.from === "user");
   const idea = agentMsgs.at(-1)?.text ?? "";
   const context = userMsgs.at(-1)?.text ?? "";
@@ -327,43 +314,35 @@ function draftBrief(agentId: AgentId, messages: ChatMessage[]) {
   };
 }
 
+/** "Vision and direction", "Strategic planning" → "vision and direction or strategic planning". */
+function topics(focus: string[]) {
+  const items = focus.map((f) => f[0].toLowerCase() + f.slice(1));
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")} or ${items.at(-1)}` : items[0];
+}
+
 function AgentChat({
   agentId,
-  messages,
-  onMessages,
+  chat,
+  onSend,
+  onNewConversation,
   onEscalate,
-  live,
 }: {
   agentId: AgentId;
-  messages: ChatEntry[];
-  onMessages: (update: (prev: ChatMessage[]) => ChatMessage[]) => void;
+  chat: Chat;
+  onSend: (text: string) => void;
+  onNewConversation: () => void;
   onEscalate: (c: { question: string; origin: { agent: AgentId; brief: string } }) => void;
-  /** Present when this adviser is connected to Claude. */
-  live?: LiveControls;
 }) {
   const agent = getAgent(agentId);
+  const { messages, pending, error, costUsd, loadedCount } = chat;
   const [draft, setDraft] = useState("");
   const [escalation, setEscalation] = useState<{ question: string; brief: string } | null>(null);
-  const canEscalate =
-    !live?.pending && messages.some((m) => m.from === agentId && m.text && !m.text.startsWith(PROTOTYPE_PREFIX));
+  const canEscalate = !pending && messages.some((m) => m.from === agentId && m.text);
 
   const send = () => {
     const text = draft.trim();
-    if (!text || live?.pending) return;
-    if (live) {
-      live.onSend(text);
-      setDraft("");
-      return;
-    }
-    onMessages((m) => [
-      ...m,
-      { id: crypto.randomUUID(), from: "user", text },
-      {
-        id: crypto.randomUUID(),
-        from: agentId,
-        text: `${PROTOTYPE_PREFIX} ${agent.name} isn't connected to the AI yet. Live responses arrive in milestone 3.`,
-      },
-    ]);
+    if (!text || pending) return;
+    onSend(text);
     setDraft("");
   };
 
@@ -376,19 +355,15 @@ function AgentChat({
           <p className="text-sm font-medium text-muted-foreground">{agent.role}</p>
           <p className="mt-1 text-4xl font-normal tracking-tight">{agent.name}</p>
           <p className="mt-3 text-[15px] text-muted-foreground">{agent.summary}</p>
-          {live && (
+          {(costUsd > 0 || messages.length > 0) && (
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              <Badge tone="raised">
-                <span aria-hidden className="mr-1.5 size-1.5 rounded-full bg-positive" />
-                Live
-              </Badge>
-              {live.costUsd > 0 && (
-                <span className="text-xs text-muted-foreground">This conversation: {formatUSD(live.costUsd)}</span>
+              {costUsd > 0 && (
+                <span className="text-xs text-muted-foreground">This conversation: {formatUSD(costUsd)}</span>
               )}
               {messages.length > 0 && (
                 <button
-                  onClick={live.onNewConversation}
-                  disabled={live.pending}
+                  onClick={onNewConversation}
+                  disabled={pending}
                   className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground disabled:opacity-40"
                 >
                   <Plus className="size-3.5" /> New conversation
@@ -400,9 +375,9 @@ function AgentChat({
       </div>
 
       <div className="flex-1 space-y-5 px-1 py-8">
-        {live && messages.length === 0 && (
+        {messages.length === 0 && (
           <p className="animate-rise-in py-10 text-center text-[15px] text-muted-foreground">
-            Ask {agent.name} anything about direction, positioning or priorities.
+            Ask {agent.name} about {topics(agent.focus)}.
             <span className="mt-1 block text-[13px] text-subtle-foreground">
               {agent.name} reads your project file and the live projects, tasks and decisions.
             </span>
@@ -413,7 +388,7 @@ function AgentChat({
             <div
               key={m.id}
               className="animate-message flex justify-end"
-              style={{ "--i": i, animationDelay: i >= SAMPLE_COUNT ? "0ms" : undefined } as React.CSSProperties}
+              style={{ "--i": i, animationDelay: i >= loadedCount ? "0ms" : undefined } as React.CSSProperties}
             >
               <p className="max-w-[80%] whitespace-pre-wrap rounded-[24px] rounded-br-lg bg-surface px-5 py-3 text-[15px]">
                 {m.text}
@@ -424,7 +399,7 @@ function AgentChat({
               key={m.id}
               className="animate-message flex items-end gap-3"
               // A reply that arrives straight after your message lands a beat later.
-              style={{ "--i": i, animationDelay: i >= SAMPLE_COUNT ? "180ms" : undefined } as React.CSSProperties}
+              style={{ "--i": i, animationDelay: i >= loadedCount ? "180ms" : undefined } as React.CSSProperties}
             >
               <AgentMark agent={m.from} size="sm" className="mb-1" />
               <div className="max-w-[85%]">
@@ -513,12 +488,12 @@ function AgentChat({
         </Card>
       ) : (
         <>
-          {live?.error && (
+          {error && (
             <p role="alert" className="animate-rise-in mb-3 rounded-[20px] bg-surface px-5 py-3 text-[14px]">
               <span className="font-semibold" style={{ color: "var(--agent-ares)" }}>
                 Couldn&apos;t get a reply.
               </span>{" "}
-              {live.error}
+              {error}
             </p>
           )}
           {canEscalate && (
@@ -556,7 +531,7 @@ function AgentChat({
             <button
               type="submit"
               aria-label="Send"
-              disabled={!draft.trim() || live?.pending}
+              disabled={!draft.trim() || pending}
               className="inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 disabled:opacity-40"
               style={{ backgroundColor: agent.colorVar, color: agent.onColorVar }}
             >

@@ -66,35 +66,6 @@ export const OPPORTUNITIES = [
 
 /* ---------- Agent Room ---------- */
 
-export interface ChatMessage {
-  id: string;
-  from: "user" | AgentId;
-  text: string;
-}
-
-export const SAMPLE_CHATS: Record<AgentId, ChatMessage[]> = {
-  athena: [
-    { id: "c1", from: "user", text: "What should our positioning be against free tools like ChatGPT?" },
-    { id: "c2", from: "athena", text: "Don't compete on \"AI writes your CV\". That's commoditised. Position on continuity: a service that knows the user's goals, evidence and progress over months. A general chatbot forgets. We remember, and we ground every suggestion in UK labour-market evidence." },
-  ],
-  hephaestus: [
-    { id: "c1", from: "user", text: "What would a low-maintenance weekly routine look like after launch?" },
-    { id: "c2", from: "hephaestus", text: "About two hours a week. Monday: review the automated metrics digest (20 min). Wednesday: clear the support inbox. Most queries should be handled by help articles first (45 min). Friday: review one improvement from the backlog (60 min). Everything else should be automated or not done." },
-  ],
-  hermes: [
-    { id: "c1", from: "user", text: "How many subscribers do we need for £2,000 profit?" },
-    { id: "c2", from: "hermes", text: "At £7.99/month, fees and AI usage leave about £6.00 per subscriber. With £300 fixed monthly costs: (2,000 + 300) ÷ 6.00 ≈ 383 subscribers. Assumptions to verify: AI cost per user, and that VAT doesn't apply below the registration threshold." },
-  ],
-  apollo: [
-    { id: "c1", from: "user", text: "Where do 18–24-year-olds actually look for career help?" },
-    { id: "c2", from: "apollo", text: "Short-form video first (TikTok, YouTube Shorts), then Reddit and university careers pages. I'd test one channel properly rather than spreading thin: a weekly series of 30-second \"what this job is really like\" videos, linking to the waitlist." },
-  ],
-  ares: [
-    { id: "c1", from: "user", text: "Is a monthly subscription the right model?" },
-    { id: "c2", from: "ares", text: "I'm not convinced. Job-hunting is episodic: people need you intensely for three months, then not at all. A monthly model may produce high churn and constant acquisition pressure, the opposite of \"low maintenance\". What evidence do we have that users will stay subscribed after they get a job?" },
-  ],
-};
-
 export interface Position {
   agent: AgentId;
   stance: string;

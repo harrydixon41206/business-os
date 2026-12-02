@@ -12,7 +12,7 @@
  *   {"type":"error","message":"…"}       something went wrong
  */
 import Anthropic from "@anthropic-ai/sdk";
-import { AGENTS, type AgentId } from "@/lib/agents";
+import { AGENTS, getAgent, type AgentId } from "@/lib/agents";
 import { liveData, projectBrief } from "@/lib/advisers/context";
 import { isLive, systemPrompt } from "@/lib/advisers/prompts";
 import {
@@ -131,7 +131,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/advisers/[a
 
         const final = await reply.finalMessage();
         if (final.stop_reason === "refusal") {
-          send({ type: "error", message: "Athena couldn't answer that one. Try rephrasing the question." });
+          send({ type: "error", message: `${getAgent(agent).name} couldn't answer that one. Try rephrasing the question.` });
           return;
         }
 

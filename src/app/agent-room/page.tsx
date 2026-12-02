@@ -3,14 +3,19 @@ import { Suspense } from "react";
 import { AgentRoom } from "@/components/agent-room";
 import { PageTransition } from "@/components/page-transition";
 import { PageHeader, SampleDataNotice } from "@/components/ui";
-import { getLatestConversation } from "@/lib/conversations";
+import { AGENTS, type AgentId } from "@/lib/agents";
+import { getLatestConversation, type Conversation } from "@/lib/conversations";
 
 export const metadata: Metadata = { title: "Agent Room" };
 
-/** Loads Athena's latest saved conversation, then shows the room. */
+/** Loads each adviser's latest saved conversation, then shows the room. */
 async function Room() {
-  const athena = await getLatestConversation("athena");
-  return <AgentRoom athena={athena} />;
+  const conversations = await Promise.all(AGENTS.map((a) => getLatestConversation(a.id)));
+  const saved = Object.fromEntries(AGENTS.map((a, i) => [a.id, conversations[i]])) as Record<
+    AgentId,
+    Conversation | null
+  >;
+  return <AgentRoom saved={saved} />;
 }
 
 function RoomSkeleton() {
@@ -33,7 +38,7 @@ export default function AgentRoomPage() {
         <Room />
       </Suspense>
       <SampleDataNotice>
-        Athena is live. The other advisers and the consultations are sample data until they are connected.
+        All five advisers are live. Consultations with all five are sample data until milestone 5.
       </SampleDataNotice>
     </PageTransition>
   );
