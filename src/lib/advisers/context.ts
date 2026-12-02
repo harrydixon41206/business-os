@@ -64,3 +64,25 @@ export async function liveData() {
   ];
   return lines.join("\n");
 }
+
+/**
+ * Everything the advisers know about the business, as one block. Identical
+ * for every adviser, so it can be cached once and shared.
+ */
+export async function businessContext() {
+  const [brief, live] = await Promise.all([projectBrief(), liveData()]);
+  return `<business_context>\n${brief}\n\n${live}\n</business_context>`;
+}
+
+/** A one-sentence description of the context, shown to the founder. */
+export async function contextSummary() {
+  const [objectives, projects, tasks, decisions] = await Promise.all([
+    getObjectives(),
+    getProjects(),
+    getTasks(),
+    getDecisions(),
+  ]);
+  const open = tasks.filter((t) => t.status !== "done").length;
+  const n = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  return `Your project file, plus ${n(objectives.length, "objective")}, ${n(projects.length, "project")}, ${n(open, "open task")} and ${n(decisions.length, "decision")} from Business OS.`;
+}

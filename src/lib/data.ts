@@ -71,6 +71,7 @@ export const TAGS = {
   projects: "projects",
   tasks: "tasks",
   decisions: "decisions",
+  consultations: "consultations",
 } as const;
 
 export async function getProfile(): Promise<BusinessProfile> {
@@ -133,6 +134,20 @@ export async function getDecisions(): Promise<Decision[]> {
       .order("decided_on", { ascending: false })
       .order("created_at", { ascending: false }),
   ) as Decision[];
+}
+
+/** Finished consultations the founder hasn't recorded a decision for yet. */
+export async function getUndecidedConsultationCount(): Promise<number> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(TAGS.consultations);
+  const { count, error } = await db()
+    .from("consultations")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "complete")
+    .is("decision_id", null);
+  if (error) throw new Error(`Database error: ${error.message}`);
+  return count ?? 0;
 }
 
 /** "2026-12-05" → "5 Dec 2026". */

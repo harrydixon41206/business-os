@@ -1,4 +1,4 @@
-import { getAgent, type AgentId, type AgentShapeKind } from "@/lib/agents";
+import { AGENTS, getAgent, type AgentId, type AgentShapeKind } from "@/lib/agents";
 import { cn } from "@/lib/utils";
 
 /**
@@ -85,6 +85,28 @@ export function AgentLabel({ agent, showRole = false }: { agent: AgentId; showRo
       <AgentMark agent={agent} size="sm" />
       <span className="text-[13px] font-medium text-foreground">{a.name}</span>
       {showRole && <span className="text-[13px] text-muted-foreground">{a.role}</span>}
+    </span>
+  );
+}
+
+/** The five shapes in a small cluster: the icon for "all five advisers". */
+export function FiveShapes({ small = false }: { small?: boolean }) {
+  // Shape size and spacing in px; two rows (three shapes, then two).
+  const s = small ? { shape: 12, step: 8, row: 8 } : { shape: 20, step: 13, row: 12 };
+  return (
+    <span
+      aria-hidden
+      className="relative flex shrink-0"
+      style={{ width: s.step * 2 + s.shape, height: s.row + s.shape }}
+    >
+      {AGENTS.map((a, i) => (
+        <AgentShape
+          key={a.id}
+          agent={a.id}
+          className="absolute"
+          style={{ width: s.shape, height: s.shape, left: (i % 3) * s.step, top: i < 3 ? 0 : s.row }}
+        />
+      ))}
     </span>
   );
 }

@@ -2,8 +2,8 @@
  * POST /api/advisers/:agent/chat
  *
  * Saves the founder's message, sends the conversation to Claude with the
- * adviser's identity and the business context, streams the reply back as it
- * is written, then saves the reply with its token usage and cost.
+ * business context and the adviser's foundation file, streams the reply back
+ * as it is written, then saves the reply with its token usage and cost.
  *
  * The response is newline-delimited JSON events:
  *   {"type":"conversation","id":"…"}     the conversation the messages belong to
@@ -11,9 +11,10 @@
  *   {"type":"done","costUsd":0.012}      reply finished and saved
  *   {"type":"error","message":"…"}       something went wrong
  */
-import Anthropic from "@anthropic-ai/sdk";
-import { AGENTS, getAgent, type AgentId } from "@/lib/agents";
-import { liveData, projectBrief } from "@/lib/advisers/context";
+import type Anthropic from "@anthropic-ai/sdk";
+import { getAgent } from "@/lib/agents";
+import { BASE_PARAMS, claude, costOf, EFFORT, friendlyError, systemBlocks } from "@/lib/advisers/claude";
+import { businessContext } from "@/lib/advisers/context";
 import { isLive, systemPrompt } from "@/lib/advisers/prompts";
 import {
   addMessage,
@@ -23,49 +24,11 @@ import {
   type Usage,
 } from "@/lib/conversations";
 
-const MODEL = "claude-opus-5-5";
 const MAX_MESSAGE_LENGTH = 20_000;
 
-/** US dollars per million tokens. Fallback models are priced in case a reply is rerouted. */
-const PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {
-  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
-  "claude-opus-5": { input: 5, output: 25, cacheRead: 0.5 },
-  "claude-opus-4-8": { input: 5, output: 25, cacheRead: 0.5 },
-};
-
-function costOf(model: string, u: Anthropic.Beta.BetaUsage) {
-  const p = PRICES[model] ?? PRICES[MODEL];
-  const cacheWrite = u.cache_creation_input_tokens ?? 0;
-  const cacheRead = u.cache_read_input_tokens ?? 0;
-  return (
-    (u.input_tokens * p.input + cacheWrite * p.input * 1.25 + cacheRead * p.cacheRead + u.output_tokens * p.output) /
-    1_000_000
-  );
-}
-
-function friendlyError(err: unknown) {
-  if (err instanceof Anthropic.AuthenticationError) {
-    return "The Anthropic API key was rejected. Check ANTHROPIC_API_KEY in .env.local, then restart the app.";
-  }
-  if (err instanceof Anthropic.PermissionDeniedError) {
-    return "The Anthropic account doesn't allow this request. Check the account and billing at console.anthropic.com.";
-  }
-  if (err instanceof Anthropic.RateLimitError) {
-    return "Too many requests, or the spending limit has been reached. Wait a minute, or check credit at console.anthropic.com.";
-  }
-  if (err instanceof Anthropic.BadRequestError && /credit|billing/i.test(err.message)) {
-    return "The Anthropic account is out of credit. Add credit at console.anthropic.com → Billing.";
-  }
-  if (err instanceof Anthropic.APIError) {
-    return `The AI service returned an error (${err.status ?? "no status"}). Try again in a moment.`;
-  }
-  return err instanceof Error ? err.message : "Something went wrong.";
-}
-
 export async function POST(request: Request, ctx: RouteContext<"/api/advisers/[agent]/chat">) {
-  const { agent: agentParam } = await ctx.params;
-  const agent = AGENTS.find((a) => a.id === agentParam)?.id as AgentId | undefined;
-  if (!agent || !isLive(agent)) {
+  const { agent } = await ctx.params;
+  if (!isLive(agent)) {
     return Response.json({ error: "This adviser isn't connected yet." }, { status: 404 });
   }
   if (!process.env.ANTHROPIC_API_KEY) {
@@ -89,39 +52,26 @@ export async function POST(request: Request, ctx: RouteContext<"/api/advisers/[a
   conversationId ??= await createConversation(agent);
   await addMessage(conversationId, "user", message);
 
-  const [history, identity, brief, live] = await Promise.all([
+  const [history, context, identity] = await Promise.all([
     getMessages(conversationId),
+    businessContext(),
     systemPrompt(agent),
-    projectBrief(),
-    liveData(),
   ]);
 
-  const client = new Anthropic();
   const encoder = new TextEncoder();
-
   const stream = new ReadableStream({
     async start(controller) {
       const send = (event: object) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       send({ type: "conversation", id: conversationId });
 
       try {
-        const reply = client.beta.messages.stream(
+        const reply = claude().beta.messages.stream(
           {
-            model: MODEL,
-            max_tokens: 16_000,
-            // Effort defaults to "medium" on this model; set explicitly so it's visible.
-            output_config: { effort: "medium" },
-            // If a safety check declines the request, Anthropic reruns it on a suitable fallback model.
-            betas: ["server-side-fallback-2026-07-01"],
-            fallbacks: "default",
+            ...BASE_PARAMS,
+            output_config: { effort: EFFORT },
             // Cache the conversation so far, so the next message costs less.
             cache_control: { type: "ephemeral" },
-            system: [
-              // Foundation file, shared rules and project brief: large and stable, so cached.
-              { type: "text", text: `${identity}\n\n${brief}`, cache_control: { type: "ephemeral" } },
-              // Live data changes often, so it comes after the cached part.
-              { type: "text", text: live },
-            ],
+            system: systemBlocks(context, identity),
             // Text only: earlier reasoning isn't sent back, which keeps requests simple and valid.
             messages: history.map((m) => ({ role: m.role, content: m.content })),
           },

@@ -1,24 +1,16 @@
 "use client";
 
-import { startTransition, useRef, useState, ViewTransition } from "react";
-import { ArrowUp, Check, ChevronDown, Plus, Sparkles } from "lucide-react";
+import { startTransition, useEffect, useRef, useState, ViewTransition } from "react";
+import { ArrowUp, Plus } from "lucide-react";
 import { AGENTS, agentTint, getAgent, type AgentId } from "@/lib/agents";
-import { SAMPLE_CONSULTATION, type Position, type Synthesis } from "@/lib/sample-data";
+import type { ConsultationRecord } from "@/lib/consultation-types";
 import type { Conversation } from "@/lib/conversations";
-import { AgentMark, AgentShape } from "./agent-mark";
-import { Badge, Button, Card } from "./ui";
+import { AgentMark, AgentShape, FiveShapes } from "./agent-mark";
+import { ConsultationView, formatUSD, NewConsultation } from "./consultation-view";
+import { Button, Card } from "./ui";
 import { cn } from "@/lib/utils";
 
 type Mode = "chat" | "consultation";
-
-interface Consultation {
-  id: string;
-  question: string;
-  /** Set when the consultation was escalated from a one-to-one chat. */
-  origin?: { agent: AgentId; brief: string };
-  positions: Position[] | null; // null = waiting for the advisers
-  synthesis: Synthesis | null;
-}
 
 /** A chat message, with the cost of the reply when it came from an adviser. */
 interface ChatEntry {
@@ -51,32 +43,6 @@ function fromSaved(agent: AgentId, saved: Conversation | null): Chat {
   return { ...EMPTY_CHAT, conversationId: saved?.id ?? null, messages, loadedCount: messages.length, costUsd: saved?.costUsd ?? 0 };
 }
 
-function formatUSD(n: number) {
-  return `$${n > 0 && n < 0.01 ? n.toFixed(4) : n.toFixed(2)}`;
-}
-
-/** The five shapes in a small cluster: the icon for "all five advisers". */
-function FiveShapes({ small = false }: { small?: boolean }) {
-  // Shape size and spacing in px; two rows (three shapes, then two).
-  const s = small ? { shape: 12, step: 8, row: 8 } : { shape: 20, step: 13, row: 12 };
-  return (
-    <span
-      aria-hidden
-      className="relative flex shrink-0"
-      style={{ width: s.step * 2 + s.shape, height: s.row + s.shape }}
-    >
-      {AGENTS.map((a, i) => (
-        <AgentShape
-          key={a.id}
-          agent={a.id}
-          className="absolute"
-          style={{ width: s.shape, height: s.shape, left: (i % 3) * s.step, top: i < 3 ? 0 : s.row }}
-        />
-      ))}
-    </span>
-  );
-}
-
 /** The pill behind the selected adviser; glides between items on change. */
 function SelectionPill({ name, color }: { name: string; color: string }) {
   return (
@@ -86,28 +52,74 @@ function SelectionPill({ name, color }: { name: string; color: string }) {
   );
 }
 
-export function AgentRoom({ saved }: { saved: Record<AgentId, Conversation | null> }) {
+/** "new" = the form for asking a new question. */
+type ActiveConsultation = string | "new";
+
+export function AgentRoom({
+  saved,
+  consultations: initialConsultations,
+}: {
+  saved: Record<AgentId, Conversation | null>;
+  consultations: ConsultationRecord[];
+}) {
   const [mode, setModeState] = useState<Mode>("chat");
   const [selected, setSelectedState] = useState<AgentId>("athena");
   // Wrapping changes in startTransition lets React animate them with view transitions.
   const setMode = (m: Mode) => startTransition(() => setModeState(m));
   const setSelected = (id: AgentId) => startTransition(() => setSelectedState(id));
-  const [consultations, setConsultations] = useState<Consultation[]>([
-    { id: "sample", ...SAMPLE_CONSULTATION },
-  ]);
-  const [activeConsultation, setActiveConsultationState] = useState("sample");
-  const setActiveConsultation = (id: string) => startTransition(() => setActiveConsultationState(id));
 
-  const startConsultation = (c: Omit<Consultation, "id" | "positions" | "synthesis">) => {
-    const id = crypto.randomUUID();
-    startTransition(() => {
-      setConsultations((prev) => [{ ...c, id, positions: null, synthesis: null }, ...prev]);
-      setActiveConsultationState(id);
-      setModeState("consultation");
-    });
+  /* ---- Collective consultations ---- */
+  const [consultations, setConsultations] = useState(initialConsultations);
+  const [active, setActiveState] = useState<ActiveConsultation>("new");
+  const setActive = (id: ActiveConsultation) => startTransition(() => setActiveState(id));
+  const current = consultations.find((c) => c.id === active);
+
+  const replaceConsultation = (next: ConsultationRecord) =>
+    setConsultations((prev) => prev.map((c) => (c.id === next.id ? next : c)));
+
+  /** Starts a consultation; returns an error message, or null if it started. */
+  const startConsultation = async (input: {
+    question: string;
+    brief: string | null;
+    originAgent: AgentId | null;
+  }): Promise<string | null> => {
+    try {
+      const res = await fetch("/api/consultations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const body = (await res.json().catch(() => null)) as { consultation?: ConsultationRecord; error?: string } | null;
+      if (!res.ok || !body?.consultation) return body?.error ?? "Couldn't start the consultation.";
+      const created = body.consultation;
+      startTransition(() => {
+        setConsultations((prev) => [created, ...prev]);
+        setActiveState(created.id);
+        setModeState("consultation");
+      });
+      return null;
+    } catch {
+      return "Couldn't reach the app. Is it still running?";
+    }
   };
 
-  const current = consultations.find((c) => c.id === activeConsultation) ?? consultations[0];
+  // While any consultation is running, check its progress every couple of seconds.
+  const runningIds = consultations
+    .filter((c) => c.status === "running")
+    .map((c) => c.id)
+    .join(",");
+  useEffect(() => {
+    if (!runningIds) return;
+    const timer = setInterval(async () => {
+      for (const id of runningIds.split(",")) {
+        const res = await fetch(`/api/consultations/${id}`).catch(() => null);
+        if (!res?.ok) continue;
+        const { consultation } = (await res.json()) as { consultation: ConsultationRecord };
+        setConsultations((prev) => prev.map((c) => (c.id === id ? consultation : c)));
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [runningIds]);
 
   /* ---- One saved conversation per adviser ---- */
   // Chats live here (not inside the chat view) so they survive switching between advisers.
@@ -187,12 +199,19 @@ export function AgentRoom({ saved }: { saved: Record<AgentId, Conversation | nul
     updateChat(agent, () => EMPTY_CHAT);
   };
 
+  const openNewConsultation = () => {
+    startTransition(() => {
+      setModeState("consultation");
+      setActiveState("new");
+    });
+  };
+
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
       {/* Left: who you're talking to */}
       <nav aria-label="Advisers" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
         <button
-          onClick={() => setMode("consultation")}
+          onClick={openNewConsultation}
           className={cn(
             "flex shrink-0 items-center gap-3 rounded-[24px] px-4 py-4 text-left transition-[background-color,color] duration-300 ease-[var(--ease-emphasized)]",
             mode === "consultation" ? "bg-foreground text-background" : "bg-surface hover:bg-surface-strong",
@@ -211,23 +230,41 @@ export function AgentRoom({ saved }: { saved: Record<AgentId, Conversation | nul
         <div className="collapsible hidden lg:grid" data-open={mode === "consultation"}>
           <div>
             <ul className="space-y-1 px-1 pb-2 pt-1">
+              <li>
+                <button
+                  onClick={() => setActive("new")}
+                  tabIndex={mode === "consultation" ? 0 : -1}
+                  className={cn(
+                    "relative flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-[13px] transition-colors",
+                    active === "new" ? "font-medium" : "text-muted-foreground hover:bg-surface",
+                  )}
+                >
+                  {active === "new" && mode === "consultation" && (
+                    <SelectionPill name="consultation-indicator" color="var(--surface)" />
+                  )}
+                  <Plus className="relative size-4" /> <span className="relative">New consultation</span>
+                </button>
+              </li>
               {consultations.map((c) => {
-                const active = c.id === current.id;
+                const isActive = c.id === active;
                 return (
                   <li key={c.id}>
                     <button
-                      onClick={() => setActiveConsultation(c.id)}
+                      onClick={() => setActive(c.id)}
                       tabIndex={mode === "consultation" ? 0 : -1}
                       className={cn(
                         "relative flex w-full items-start gap-2 rounded-2xl px-3 py-2 text-left text-[13px] leading-snug transition-colors",
-                        active ? "font-medium" : "text-muted-foreground hover:bg-surface",
+                        isActive ? "font-medium" : "text-muted-foreground hover:bg-surface",
                       )}
                     >
-                      {active && mode === "consultation" && (
+                      {isActive && mode === "consultation" && (
                         <SelectionPill name="consultation-indicator" color="var(--surface)" />
                       )}
-                      {c.origin && <AgentMark agent={c.origin.agent} size="sm" className="relative mt-px size-4" />}
-                      <span className="relative line-clamp-2">{c.question}</span>
+                      {c.origin_agent && <AgentMark agent={c.origin_agent} size="sm" className="relative mt-px size-4" />}
+                      <span className="relative line-clamp-2 flex-1">{c.question}</span>
+                      {c.status === "running" && (
+                        <span aria-label="Running" className="relative mt-1.5 size-1.5 shrink-0 animate-pulse rounded-full bg-current" />
+                      )}
                     </button>
                   </li>
                 );
@@ -239,7 +276,7 @@ export function AgentRoom({ saved }: { saved: Record<AgentId, Conversation | nul
         <div className="hidden h-2 lg:block" />
 
         {AGENTS.map((a) => {
-          const active = mode === "chat" && selected === a.id;
+          const isActive = mode === "chat" && selected === a.id;
           return (
             <button
               key={a.id}
@@ -247,13 +284,13 @@ export function AgentRoom({ saved }: { saved: Record<AgentId, Conversation | nul
                 setMode("chat");
                 setSelected(a.id);
               }}
-              aria-current={active ? "true" : undefined}
+              aria-current={isActive ? "true" : undefined}
               className={cn(
                 "group relative flex shrink-0 items-center gap-3 rounded-full py-2 pl-2 pr-5 text-left transition-colors",
-                !active && "hover:bg-surface",
+                !isActive && "hover:bg-surface",
               )}
             >
-              {active && <SelectionPill name="agent-indicator" color={agentTint(a.id, 18)} />}
+              {isActive && <SelectionPill name="agent-indicator" color={agentTint(a.id, 18)} />}
               <AgentMark
                 agent={a.id}
                 className="relative transition-transform duration-500 ease-[var(--ease-emphasized)] group-hover:rotate-12"
@@ -269,9 +306,9 @@ export function AgentRoom({ saved }: { saved: Record<AgentId, Conversation | nul
         })}
       </nav>
 
-      {/* Right: the conversation */}
+      {/* Right: the conversation or consultation */}
       {/* Cross-fades whenever the adviser, view or consultation changes. */}
-      <ViewTransition key={mode === "chat" ? selected : current.id} enter="swap" exit="swap" default="none">
+      <ViewTransition key={mode === "chat" ? selected : active} enter="swap" exit="swap" default="none">
         <div className="min-w-0">
           {mode === "chat" ? (
             <AgentChat
@@ -279,10 +316,15 @@ export function AgentRoom({ saved }: { saved: Record<AgentId, Conversation | nul
               chat={chats[selected]}
               onSend={(text) => send(selected, text)}
               onNewConversation={() => newConversation(selected)}
-              onEscalate={startConsultation}
+              onEscalate={(question, brief) => startConsultation({ question, brief, originAgent: selected })}
+            />
+          ) : current ? (
+            <ConsultationView
+              consultation={current}
+              onDecided={(decisionId) => replaceConsultation({ ...current, decision_id: decisionId })}
             />
           ) : (
-            <ConsultationView consultation={current} />
+            <NewConsultation onStart={(question, brief) => startConsultation({ question, brief: brief || null, originAgent: null })} />
           )}
         </div>
       </ViewTransition>
@@ -293,9 +335,9 @@ export function AgentRoom({ saved }: { saved: Record<AgentId, Conversation | nul
 /* ---------- One-to-one chat ---------- */
 
 /**
- * PROTOTYPE stand-in for the AI summary. In the live version a fast model
- * (e.g. Claude Haiku) writes this brief from the whole conversation.
- * The idea is presented neutrally so the other advisers judge it on its merits.
+ * A first draft of the brief for "Ask all five about this". The founder
+ * reviews and edits it before it's sent. The idea is presented neutrally,
+ * without naming the adviser who raised it, so the others judge it on its merits.
  */
 function draftBrief(agentId: AgentId, messages: ChatEntry[]) {
   const agentMsgs = messages.filter((m) => m.from === agentId && m.text);
@@ -331,12 +373,15 @@ function AgentChat({
   chat: Chat;
   onSend: (text: string) => void;
   onNewConversation: () => void;
-  onEscalate: (c: { question: string; origin: { agent: AgentId; brief: string } }) => void;
+  /** Starts a consultation; resolves to an error message, or null if it started. */
+  onEscalate: (question: string, brief: string) => Promise<string | null>;
 }) {
   const agent = getAgent(agentId);
   const { messages, pending, error, costUsd, loadedCount } = chat;
   const [draft, setDraft] = useState("");
   const [escalation, setEscalation] = useState<{ question: string; brief: string } | null>(null);
+  const [escalating, setEscalating] = useState(false);
+  const [escalationError, setEscalationError] = useState<string | null>(null);
   const canEscalate = !pending && messages.some((m) => m.from === agentId && m.text);
 
   const send = () => {
@@ -344,6 +389,17 @@ function AgentChat({
     if (!text || pending) return;
     onSend(text);
     setDraft("");
+  };
+
+  const escalate = async () => {
+    if (!escalation) return;
+    setEscalating(true);
+    setEscalationError(null);
+    const problem = await onEscalate(escalation.question.trim(), escalation.brief.trim());
+    if (problem) {
+      setEscalationError(problem);
+      setEscalating(false);
+    }
   };
 
   return (
@@ -465,23 +521,25 @@ function AgentChat({
             className="mt-1.5 w-full resize-y rounded-[16px] bg-surface-raised px-4 py-3 text-[14px] leading-relaxed outline-none focus:ring-2 focus:ring-border"
           />
           <p className="mt-2 text-xs text-subtle-foreground">
-            The idea is presented neutrally, without naming {agent.name}, so the others judge it on its merits.
-            Prototype: this summary is a template. In the live version, AI writes it from the whole conversation.
+            The idea is presented neutrally, without naming {agent.name}, so the others judge it on its merits.{" "}
+            {agent.name} will defend it during cross-examination. This summary is a simple first draft: edit it so it
+            says what you mean.
           </p>
+
+          {escalationError && (
+            <p role="alert" className="mt-3 text-[13px]" style={{ color: "var(--agent-ares)" }}>
+              {escalationError}
+            </p>
+          )}
 
           <div className="mt-5 flex flex-wrap gap-2">
             <Button
-              disabled={!escalation.question.trim() || !escalation.brief.trim()}
-              onClick={() =>
-                onEscalate({
-                  question: escalation.question.trim(),
-                  origin: { agent: agentId, brief: escalation.brief.trim() },
-                })
-              }
+              disabled={!escalation.question.trim() || !escalation.brief.trim() || escalating}
+              onClick={escalate}
             >
-              Start consultation
+              {escalating ? "Starting…" : "Start consultation"}
             </Button>
-            <Button variant="ghost" onClick={() => setEscalation(null)}>
+            <Button variant="ghost" onClick={() => setEscalation(null)} disabled={escalating}>
               Cancel
             </Button>
           </div>
@@ -540,197 +598,6 @@ function AgentChat({
           </form>
         </>
       )}
-    </div>
-  );
-}
-
-/* ---------- Collective consultation ---------- */
-
-const STAGES = ["Framing", "Positions", "Cross-examination", "Synthesis", "Decision"];
-
-function ConsultationView({ consultation: c }: { consultation: Consultation }) {
-  const [decided, setDecided] = useState(false);
-  const [briefOpen, setBriefOpen] = useState(true);
-  const completed = decided ? 5 : c.synthesis ? 4 : 1;
-
-  return (
-    <div className="space-y-6">
-      <div>
-        {c.origin ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <AgentMark agent={c.origin.agent} size="sm" />
-            Raised in your chat with {getAgent(c.origin.agent).name}
-          </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">Question to all five</p>
-        )}
-        <p className="mt-2 text-3xl font-normal leading-tight tracking-tight md:text-4xl">{c.question}</p>
-        <ol className="mt-6 flex flex-wrap gap-2" aria-label="Consultation stages">
-          {STAGES.map((s, i) => {
-            const done = i < completed;
-            return (
-              <li
-                key={s}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px]",
-                  done ? "bg-foreground text-background" : "bg-surface text-subtle-foreground",
-                )}
-              >
-                {done && <Check className="size-3.5" strokeWidth={3} />}
-                {s}
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-
-      {/* The brief that was sent, for escalated consultations */}
-      {c.origin && (
-        <Card className="p-6">
-          <button
-            onClick={() => setBriefOpen((o) => !o)}
-            aria-expanded={briefOpen}
-            className="flex w-full items-center justify-between text-left"
-          >
-            <span className="text-sm font-semibold">Summary sent to the advisers</span>
-            <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", briefOpen && "rotate-180")} />
-          </button>
-          <div className="collapsible" data-open={briefOpen}>
-            <div>
-              <p className="whitespace-pre-line pt-3 text-[14px] leading-relaxed text-muted-foreground">{c.origin.brief}</p>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {c.positions ? (
-        <Positions positions={c.positions} />
-      ) : (
-        <PendingPositions originAgent={c.origin?.agent} />
-      )}
-
-      {c.synthesis && (
-        <Card className="animate-stagger p-7" style={{ "--i": 5 } as React.CSSProperties}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm font-semibold">Synthesis</p>
-            <Badge tone="raised">{c.synthesis.confidence} confidence</Badge>
-          </div>
-          <p className="mt-3 text-2xl font-normal leading-snug tracking-tight">{c.synthesis.recommendation}</p>
-
-          <div className="mt-7 grid gap-3 md:grid-cols-3">
-            <SynthesisList title="Where they agree" items={c.synthesis.agreements} />
-            <SynthesisList title="Unresolved disagreement" items={c.synthesis.disagreements} />
-            <SynthesisList title="Verify before deciding" items={c.synthesis.verify} />
-          </div>
-
-          <div className="mt-7 flex flex-wrap items-center gap-3">
-            {decided ? (
-              <p className="animate-scale-in flex items-center gap-2 text-sm font-medium text-positive">
-                <Check className="animate-pop size-4" /> Decision recorded in Knowledge (prototype)
-              </p>
-            ) : (
-              <>
-                <Button onClick={() => setDecided(true)}>Accept and record decision</Button>
-                <Button variant="tonal">Ask a follow-up</Button>
-              </>
-            )}
-          </div>
-        </Card>
-      )}
-    </div>
-  );
-}
-
-function Positions({ positions }: { positions: Position[] }) {
-  return (
-    <section>
-      <p className="mb-4 text-[13px] text-muted-foreground">
-        Each adviser answered without seeing the others. Challenges come from the cross-examination round.
-      </p>
-      <div className="grid gap-3 md:grid-cols-2">
-        {positions.map((p, i) => {
-          const a = getAgent(p.agent);
-          return (
-            <article
-              key={p.agent}
-              className="animate-stagger flex flex-col rounded-[28px] p-6"
-              style={{ backgroundColor: agentTint(p.agent, 12), "--i": i } as React.CSSProperties}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-3">
-                  <AgentMark agent={p.agent} />
-                  <span>
-                    <span className="block text-sm font-semibold">{a.name}</span>
-                    <span className="block text-xs text-muted-foreground">{a.role}</span>
-                  </span>
-                </span>
-                <Badge tone="raised">{p.confidence}</Badge>
-              </div>
-              <p className="mt-5 text-xl font-medium leading-snug tracking-tight">{p.stance}</p>
-              <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{p.reasoning}</p>
-              {p.challenge && (
-                <div className="mt-5 flex gap-3 rounded-[20px] bg-surface-raised p-4">
-                  <AgentMark agent="ares" size="sm" />
-                  <div>
-                    <p className="text-xs font-semibold">Ares challenges</p>
-                    <p className="mt-0.5 text-[13px] leading-relaxed">{p.challenge}</p>
-                  </div>
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-/** What a new consultation looks like before the advisers respond. */
-function PendingPositions({ originAgent }: { originAgent?: AgentId }) {
-  return (
-    <section>
-      <p className="mb-4 flex items-center gap-2 text-[13px] text-muted-foreground">
-        <Sparkles className="size-4" />
-        Prototype: the advisers aren&apos;t connected yet. Their independent positions will appear here (milestone 5).
-      </p>
-      <div className="grid gap-3 md:grid-cols-2">
-        {AGENTS.map((a, i) => (
-          <article
-            key={a.id}
-            className="animate-stagger rounded-[28px] p-6"
-            style={{ backgroundColor: agentTint(a.id, 8), "--i": i } as React.CSSProperties}
-          >
-            <div className="flex items-center gap-3">
-              <AgentMark agent={a.id} className="animate-pulse" />
-              <span>
-                <span className="block text-sm font-semibold">{a.name}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {a.id === originAgent ? "Raised the idea · will defend it in cross-examination" : "Waiting to respond"}
-                </span>
-              </span>
-            </div>
-            <div className="mt-6 space-y-2" aria-hidden>
-              <div className="h-3 w-4/5 rounded-full bg-surface-raised" />
-              <div className="h-3 w-3/5 rounded-full bg-surface-raised" />
-            </div>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function SynthesisList({ title, items }: { title: string; items: string[] }) {
-  return (
-    <div className="rounded-[20px] bg-surface-raised p-5">
-      <p className="text-xs font-semibold text-muted-foreground">{title}</p>
-      <ul className="mt-2 space-y-1.5">
-        {items.map((item) => (
-          <li key={item} className="text-[14px] leading-snug">
-            {item}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

@@ -2,20 +2,24 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AgentRoom } from "@/components/agent-room";
 import { PageTransition } from "@/components/page-transition";
-import { PageHeader, SampleDataNotice } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { AGENTS, type AgentId } from "@/lib/agents";
+import { getConsultations } from "@/lib/advisers/consultation";
 import { getLatestConversation, type Conversation } from "@/lib/conversations";
 
 export const metadata: Metadata = { title: "Agent Room" };
 
-/** Loads each adviser's latest saved conversation, then shows the room. */
+/** Loads each adviser's latest saved conversation and the consultations, then shows the room. */
 async function Room() {
-  const conversations = await Promise.all(AGENTS.map((a) => getLatestConversation(a.id)));
+  const [conversations, consultations] = await Promise.all([
+    Promise.all(AGENTS.map((a) => getLatestConversation(a.id))),
+    getConsultations(),
+  ]);
   const saved = Object.fromEntries(AGENTS.map((a, i) => [a.id, conversations[i]])) as Record<
     AgentId,
     Conversation | null
   >;
-  return <AgentRoom saved={saved} />;
+  return <AgentRoom saved={saved} consultations={consultations} />;
 }
 
 function RoomSkeleton() {
@@ -37,9 +41,6 @@ export default function AgentRoomPage() {
       <Suspense fallback={<RoomSkeleton />}>
         <Room />
       </Suspense>
-      <SampleDataNotice>
-        All five advisers are live. Consultations with all five are sample data until milestone 5.
-      </SampleDataNotice>
     </PageTransition>
   );
 }

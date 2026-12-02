@@ -6,7 +6,7 @@ import { PageTransition } from "@/components/page-transition";
 import { PriorityList } from "@/components/priority-list";
 import { Card, CardHeader, Progress, SampleDataNotice } from "@/components/ui";
 import { AGENTS, agentTint } from "@/lib/agents";
-import { formatDay, getObjectives, getProfile, getTasks } from "@/lib/data";
+import { formatDay, getObjectives, getProfile, getTasks, getUndecidedConsultationCount } from "@/lib/data";
 import { ACTIVITY } from "@/lib/sample-data";
 
 /** Decorative composition of the five shapes, Pixel-wallpaper style. */
@@ -34,7 +34,12 @@ function HeroShapes() {
 }
 
 export default async function DashboardPage() {
-  const [profile, objectives, tasks] = await Promise.all([getProfile(), getObjectives(), getTasks()]);
+  const [profile, objectives, tasks, undecided] = await Promise.all([
+    getProfile(),
+    getObjectives(),
+    getTasks(),
+    getUndecidedConsultationCount(),
+  ]);
   const openTasks = tasks.filter((t) => t.status !== "done").length;
   const priorities = tasks.filter((t) => t.priority);
   const latestByAgent = Object.fromEntries(
@@ -58,7 +63,9 @@ export default async function DashboardPage() {
               href="/agent-room"
               className="rounded-full bg-surface px-4 py-2 text-sm transition-colors hover:bg-surface-strong"
             >
-              1 consultation awaiting your decision
+              {undecided > 0
+                ? `${undecided} consultation${undecided === 1 ? "" : "s"} awaiting your decision`
+                : "Consult your advisers"}
             </Link>
           </div>
         </div>
@@ -126,7 +133,7 @@ export default async function DashboardPage() {
         </Card>
       </div>
 
-      <SampleDataNotice>Adviser activity and consultations are sample data until the advisers are connected.</SampleDataNotice>
+      <SampleDataNotice>The latest activity on each adviser card is still sample data.</SampleDataNotice>
     </PageTransition>
   );
 }
