@@ -89,7 +89,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/advisers/[a
   conversationId ??= await createConversation(agent);
   await addMessage(conversationId, "user", message);
 
-  const [history, brief, live] = await Promise.all([getMessages(conversationId), projectBrief(), liveData()]);
+  const [history, identity, brief, live] = await Promise.all([
+    getMessages(conversationId),
+    systemPrompt(agent),
+    projectBrief(),
+    liveData(),
+  ]);
 
   const client = new Anthropic();
   const encoder = new TextEncoder();
@@ -112,8 +117,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/advisers/[a
             // Cache the conversation so far, so the next message costs less.
             cache_control: { type: "ephemeral" },
             system: [
-              // Identity and project brief: large and stable, so cached.
-              { type: "text", text: `${systemPrompt(agent)}\n\n${brief}`, cache_control: { type: "ephemeral" } },
+              // Foundation file, shared rules and project brief: large and stable, so cached.
+              { type: "text", text: `${identity}\n\n${brief}`, cache_control: { type: "ephemeral" } },
               // Live data changes often, so it comes after the cached part.
               { type: "text", text: live },
             ],

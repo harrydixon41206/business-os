@@ -189,6 +189,7 @@ Later candidates: cover letters, live job matching, application tracking, interv
 | 2026-12-02 | Stay on Claude Opus 5.5 for Athena (not a cheaper model or another provider); $5 of prepaid credit with auto-reload off |
 | 2026-12-02 | Milestone 3 done: Athena is live in the Agent Room. Replies stream in and are saved in Supabase (`conversations`, `messages`) with token usage and cost. Context = Athena's identity + this file + live data from the database + today's date. Effort "medium". Server-side refusal fallback on (`fallbacks: "default"`). History is sent as text only. Replies are plain text (no Markdown). First test reply cost $0.048, mostly a one-off cache write; follow-ups within ~5 minutes are cheaper |
 | 2026-12-02 | Milestone 4 (first part) done: all five advisers are live in one-to-one chats, each with its own identity prompt (`src/lib/advisers/prompts.ts`) and saved conversation. Hermes has no calculator tool yet, so it shows its working and says when a proper model is needed |
+| 2026-12-02 | Each adviser has a foundation file, `advisers/<name>.md` (identity, principles, how it decides, what it always checks, what it avoids, and UK reference points for Hephaestus, Hermes and Apollo). Drafted by Claude for the founder to edit. Read fresh on every message, so edits apply immediately. Shared rules stay in `src/lib/advisers/prompts.ts`. Each file adds about 1,000 tokens (cached) |
 
 ---
 
