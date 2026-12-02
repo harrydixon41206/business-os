@@ -1,7 +1,7 @@
 "use client";
 
-import { startTransition, useState, ViewTransition } from "react";
-import { ArrowUp, Check, ChevronDown, Sparkles } from "lucide-react";
+import { startTransition, useRef, useState, ViewTransition } from "react";
+import { ArrowUp, Check, ChevronDown, Plus, Sparkles } from "lucide-react";
 import { AGENTS, agentTint, getAgent, type AgentId } from "@/lib/agents";
 import {
   SAMPLE_CHATS,
@@ -10,6 +10,7 @@ import {
   type Position,
   type Synthesis,
 } from "@/lib/sample-data";
+import type { Conversation } from "@/lib/conversations";
 import { AgentMark, AgentShape } from "./agent-mark";
 import { Badge, Button, Card } from "./ui";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,31 @@ interface Consultation {
 const PROTOTYPE_PREFIX = "(Prototype)";
 /** Messages beyond the sample ones were typed in this session. */
 const SAMPLE_COUNT = 2;
+
+/** A chat message, with the cost of the reply when it came from a live adviser. */
+type ChatEntry = ChatMessage & { costUsd?: number | null };
+
+/** State of a conversation with a live adviser (Athena). */
+interface LiveChat {
+  conversationId: string | null;
+  messages: ChatEntry[];
+  costUsd: number;
+  pending: boolean;
+  error: string | null;
+}
+
+/** The handlers a live chat passes to the chat view. */
+interface LiveControls {
+  onSend: (text: string) => void;
+  onNewConversation: () => void;
+  pending: boolean;
+  error: string | null;
+  costUsd: number;
+}
+
+function formatUSD(n: number) {
+  return `$${n > 0 && n < 0.01 ? n.toFixed(4) : n.toFixed(2)}`;
+}
 
 /** The five shapes in a small cluster: the icon for "all five advisers". */
 function FiveShapes({ small = false }: { small?: boolean }) {
@@ -60,7 +86,7 @@ function SelectionPill({ name, color }: { name: string; color: string }) {
   );
 }
 
-export function AgentRoom() {
+export function AgentRoom({ athena }: { athena: Conversation | null }) {
   const [mode, setModeState] = useState<Mode>("chat");
   const [selected, setSelectedState] = useState<AgentId>("athena");
   // Wrapping changes in startTransition lets React animate them with view transitions.
@@ -84,6 +110,87 @@ export function AgentRoom() {
   };
 
   const current = consultations.find((c) => c.id === activeConsultation) ?? consultations[0];
+
+  /* ---- Athena: live, saved conversation ---- */
+  const [live, setLive] = useState<LiveChat>({
+    conversationId: athena?.id ?? null,
+    messages: (athena?.messages ?? []).map((m) => ({
+      id: m.id,
+      from: m.role === "user" ? "user" : "athena",
+      text: m.content,
+      costUsd: m.cost_usd,
+    })),
+    costUsd: athena?.costUsd ?? 0,
+    pending: false,
+    error: null,
+  });
+  // A ref, so a message sent straight after a new conversation starts uses its id.
+  const conversationRef = useRef(live.conversationId);
+
+  const sendToAthena = async (text: string) => {
+    const replyId = crypto.randomUUID();
+    const updateReply = (change: (m: ChatEntry) => ChatEntry) =>
+      setLive((s) => ({ ...s, messages: s.messages.map((m) => (m.id === replyId ? change(m) : m)) }));
+
+    setLive((s) => ({
+      ...s,
+      pending: true,
+      error: null,
+      messages: [...s.messages, { id: crypto.randomUUID(), from: "user", text }, { id: replyId, from: "athena", text: "" }],
+    }));
+
+    try {
+      const res = await fetch("/api/advisers/athena/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId: conversationRef.current, message: text }),
+      });
+      if (!res.ok || !res.body) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? "Couldn't reach Athena. Is the app still running?");
+      }
+
+      // The reply arrives as one JSON event per line.
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line) continue;
+          const event = JSON.parse(line);
+          if (event.type === "conversation") {
+            conversationRef.current = event.id;
+            setLive((s) => ({ ...s, conversationId: event.id }));
+          } else if (event.type === "text") {
+            updateReply((m) => ({ ...m, text: m.text + event.text }));
+          } else if (event.type === "done") {
+            updateReply((m) => ({ ...m, costUsd: event.costUsd }));
+            setLive((s) => ({ ...s, costUsd: s.costUsd + event.costUsd }));
+          } else if (event.type === "error") {
+            throw new Error(event.message);
+          }
+        }
+      }
+    } catch (err) {
+      setLive((s) => ({
+        ...s,
+        error: err instanceof Error ? err.message : "Something went wrong.",
+        // Drop the reply bubble if nothing arrived.
+        messages: s.messages.filter((m) => m.id !== replyId || m.text),
+      }));
+    } finally {
+      setLive((s) => ({ ...s, pending: false }));
+    }
+  };
+
+  const newAthenaConversation = () => {
+    conversationRef.current = null;
+    setLive({ conversationId: null, messages: [], costUsd: 0, pending: false, error: null });
+  };
 
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
@@ -172,9 +279,20 @@ export function AgentRoom() {
           {mode === "chat" ? (
             <AgentChat
               agentId={selected}
-              messages={chats[selected]}
+              messages={selected === "athena" ? live.messages : chats[selected]}
               onMessages={(update) => setChats((prev) => ({ ...prev, [selected]: update(prev[selected]) }))}
               onEscalate={startConsultation}
+              live={
+                selected === "athena"
+                  ? {
+                      onSend: sendToAthena,
+                      onNewConversation: newAthenaConversation,
+                      pending: live.pending,
+                      error: live.error,
+                      costUsd: live.costUsd,
+                    }
+                  : undefined
+              }
             />
           ) : (
             <ConsultationView consultation={current} />
@@ -214,20 +332,29 @@ function AgentChat({
   messages,
   onMessages,
   onEscalate,
+  live,
 }: {
   agentId: AgentId;
-  messages: ChatMessage[];
+  messages: ChatEntry[];
   onMessages: (update: (prev: ChatMessage[]) => ChatMessage[]) => void;
   onEscalate: (c: { question: string; origin: { agent: AgentId; brief: string } }) => void;
+  /** Present when this adviser is connected to Claude. */
+  live?: LiveControls;
 }) {
   const agent = getAgent(agentId);
   const [draft, setDraft] = useState("");
   const [escalation, setEscalation] = useState<{ question: string; brief: string } | null>(null);
-  const canEscalate = messages.some((m) => m.from === agentId && !m.text.startsWith(PROTOTYPE_PREFIX));
+  const canEscalate =
+    !live?.pending && messages.some((m) => m.from === agentId && m.text && !m.text.startsWith(PROTOTYPE_PREFIX));
 
   const send = () => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text || live?.pending) return;
+    if (live) {
+      live.onSend(text);
+      setDraft("");
+      return;
+    }
     onMessages((m) => [
       ...m,
       { id: crypto.randomUUID(), from: "user", text },
@@ -249,10 +376,38 @@ function AgentChat({
           <p className="text-sm font-medium text-muted-foreground">{agent.role}</p>
           <p className="mt-1 text-4xl font-normal tracking-tight">{agent.name}</p>
           <p className="mt-3 text-[15px] text-muted-foreground">{agent.summary}</p>
+          {live && (
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <Badge tone="raised">
+                <span aria-hidden className="mr-1.5 size-1.5 rounded-full bg-positive" />
+                Live
+              </Badge>
+              {live.costUsd > 0 && (
+                <span className="text-xs text-muted-foreground">This conversation: {formatUSD(live.costUsd)}</span>
+              )}
+              {messages.length > 0 && (
+                <button
+                  onClick={live.onNewConversation}
+                  disabled={live.pending}
+                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground disabled:opacity-40"
+                >
+                  <Plus className="size-3.5" /> New conversation
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="flex-1 space-y-5 px-1 py-8">
+        {live && messages.length === 0 && (
+          <p className="animate-rise-in py-10 text-center text-[15px] text-muted-foreground">
+            Ask {agent.name} anything about direction, positioning or priorities.
+            <span className="mt-1 block text-[13px] text-subtle-foreground">
+              {agent.name} reads your project file and the live projects, tasks and decisions.
+            </span>
+          </p>
+        )}
         {messages.map((m, i) =>
           m.from === "user" ? (
             <div
@@ -260,7 +415,9 @@ function AgentChat({
               className="animate-message flex justify-end"
               style={{ "--i": i, animationDelay: i >= SAMPLE_COUNT ? "0ms" : undefined } as React.CSSProperties}
             >
-              <p className="max-w-[80%] rounded-[24px] rounded-br-lg bg-surface px-5 py-3 text-[15px]">{m.text}</p>
+              <p className="max-w-[80%] whitespace-pre-wrap rounded-[24px] rounded-br-lg bg-surface px-5 py-3 text-[15px]">
+                {m.text}
+              </p>
             </div>
           ) : (
             <div
@@ -270,12 +427,30 @@ function AgentChat({
               style={{ "--i": i, animationDelay: i >= SAMPLE_COUNT ? "180ms" : undefined } as React.CSSProperties}
             >
               <AgentMark agent={m.from} size="sm" className="mb-1" />
-              <p
-                className="max-w-[85%] rounded-[24px] rounded-bl-lg px-5 py-3 text-[15px] leading-relaxed"
-                style={{ backgroundColor: agentTint(m.from, 12) }}
-              >
-                {m.text}
-              </p>
+              <div className="max-w-[85%]">
+                <p
+                  className="whitespace-pre-wrap rounded-[24px] rounded-bl-lg px-5 py-3 text-[15px] leading-relaxed"
+                  style={{ backgroundColor: agentTint(m.from, 12) }}
+                >
+                  {m.text || (
+                    <span className="inline-flex items-center gap-2 text-muted-foreground">
+                      <span className="flex gap-1" aria-hidden>
+                        {[0, 1, 2].map((d) => (
+                          <span
+                            key={d}
+                            className="size-1.5 animate-pulse rounded-full bg-current"
+                            style={{ animationDelay: `${d * 160}ms` }}
+                          />
+                        ))}
+                      </span>
+                      Thinking
+                    </span>
+                  )}
+                </p>
+                {m.costUsd != null && (
+                  <p className="mt-1 px-2 text-[11px] text-subtle-foreground">Cost {formatUSD(m.costUsd)}</p>
+                )}
+              </div>
             </div>
           ),
         )}
@@ -338,6 +513,14 @@ function AgentChat({
         </Card>
       ) : (
         <>
+          {live?.error && (
+            <p role="alert" className="animate-rise-in mb-3 rounded-[20px] bg-surface px-5 py-3 text-[14px]">
+              <span className="font-semibold" style={{ color: "var(--agent-ares)" }}>
+                Couldn&apos;t get a reply.
+              </span>{" "}
+              {live.error}
+            </p>
+          )}
           {canEscalate && (
             <div className="animate-rise-in mb-3 flex justify-end">
               <button
@@ -373,7 +556,7 @@ function AgentChat({
             <button
               type="submit"
               aria-label="Send"
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || live?.pending}
               className="inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90 disabled:opacity-40"
               style={{ backgroundColor: agent.colorVar, color: agent.onColorVar }}
             >

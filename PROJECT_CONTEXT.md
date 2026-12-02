@@ -186,6 +186,8 @@ Later candidates: cover letters, live job matching, application tracking, interv
 | 2026-12-02 | While laptop-only, skip sign-in; add it before going online. Still use Supabase for data, to avoid a migration later |
 | 2026-12-02 | Anthropic API spending limit: £5/month to start |
 | 2026-12-02 | Milestone 2, first part, done: Supabase (London region) holds the business profile, objectives, projects, milestones, tasks and decisions, seeded from this file. Data is read only on the server with the secret key; tables have RLS on with no policies, so the public key has no access. Setup SQL is in `supabase/` |
+| 2026-12-02 | Stay on Claude Opus 5.5 for Athena (not a cheaper model or another provider); $5 of prepaid credit with auto-reload off |
+| 2026-12-02 | Milestone 3 done: Athena is live in the Agent Room. Replies stream in and are saved in Supabase (`conversations`, `messages`) with token usage and cost. Context = Athena's identity + this file + live data from the database + today's date. Effort "medium". Server-side refusal fallback on (`fallbacks: "default"`). History is sent as text only. Replies are plain text (no Markdown). First test reply cost $0.048, mostly a one-off cache write; follow-ups within ~5 minutes are cheaper |
 
 ---
 
